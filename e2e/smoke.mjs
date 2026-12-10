@@ -1,0 +1,146 @@
+/**
+ * End-to-end smoke test in a real (headless) Chromium.
+ * Fake microphone + mocked provider APIs: Groq (STT) → Claude (SSE) → OpenAI (TTS).
+ * Usage: npm run build && npm run e2e   (needs the `playwright` package/browser)
+ */
+import { createServer } from "node:http";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { createRequire } from "node:module";
+
+// require() also honours NODE_PATH, so a globally installed Playwright works too.
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const DIST = new URL("../dist/", import.meta.url).pathname;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
+const server = createServer(async (req, res) => {
+  const path = join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+  try {
+    res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });
+    res.end(await readFile(path));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(4173, r));
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" };
+
+function silentWav(ms = 300, rate = 24000) {
+  const n = Math.floor((rate * ms) / 1000);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  return b;
+}
+
+function sse(texts) {
+  const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  return (
+    ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } }) +
+    ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }) +
+    texts.map((t) => ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: t } })).join("") +
+    ev("content_block_stop", { index: 0 }) +
+    ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 9 } }) +
+    ev("message_stop", {})
+  );
+}
+
+// Chromium's default fake mic only emits short beeps (correctly ignored by the VAD as clicks),
+// so feed a "voice": 1.2 s of modulated tone followed by 2 s of silence, looped.
+function utteranceWav(rate = 16000) {
+  const voiced = Math.floor(rate * 1.2);
+  const total = voiced + rate * 2;
+  const b = silentWav(0, rate);
+  const data = Buffer.alloc(total * 2);
+  for (let i = 0; i < voiced; i++) {
+    const t = i / rate;
+    const v = Math.sin(2 * Math.PI * 180 * t) * (0.5 + 0.5 * Math.sin(2 * Math.PI * 4 * t)) * 0.6;
+    data.writeInt16LE(Math.round(v * 32767), i * 2);
+  }
+  const header = b.subarray(0, 44);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+const fakeVoice = join(tmpdir(), "hal-e2e-voice.wav");
+await writeFile(fakeVoice, utteranceWav());
+
+const browser = await chromium.launch({
+  args: [`--use-file-for-fake-audio-capture=${fakeVoice}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+});
+const context = await browser.newContext({ permissions: ["microphone"], deviceScaleFactor: 1 });
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+
+const calls = { stt: 0, claude: [], tts: [] };
+await page.route("https://api.groq.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  calls.stt++;
+  return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Hallo HAL, wie geht es dir?" }) });
+});
+await page.route("https://api.anthropic.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  calls.claude.push({ headers: route.request().headers(), body: JSON.parse(route.request().postData()) });
+  return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: sse(["Guten Abend, Dave. ", "Mir geht es ", "ausgezeichnet."]) });
+});
+await page.route("https://api.openai.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  calls.tts.push(JSON.parse(route.request().postData()).input);
+  return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav() });
+});
+
+await page.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({
+    anthropicKey: "sk-ant-test", openaiKey: "sk-test", groqKey: "gsk-test",
+    sttProvider: "groq", ttsProvider: "openai", greeting: false, micSensitivity: 1, silenceMs: 400,
+    mcpServers: [{ name: "Notizen", url: "https://mcp.example.com/mcp", token: "t0k" }],
+  }));
+});
+
+await page.goto("http://localhost:4173/");
+await page.screenshot({ path: process.env.SHOT_OFF ?? "/tmp/hal-off.png" });
+await page.click("#eye");
+try {
+  await page.waitForFunction(() => document.querySelectorAll("#transcript-list li").length >= 2, null, { timeout: 20000 });
+} catch (e) {
+  const debug = await page.evaluate(() => ({
+    state: document.body.dataset.state,
+    status: document.querySelector("#status")?.textContent,
+    toast: document.querySelector("#toast")?.textContent,
+    log: [...document.querySelectorAll("#transcript-list li")].map((l) => l.textContent),
+  }));
+  console.error(JSON.stringify({ debug, calls: { stt: calls.stt, claude: calls.claude.length, tts: calls.tts }, errors }, null, 2));
+  throw e;
+}
+await page.click("#btn-transcript");
+await page.waitForTimeout(400);
+await page.screenshot({ path: process.env.SHOT_ON ?? "/tmp/hal-on.png" });
+
+const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
+const req = calls.claude[0];
+const checks = {
+  "user transcript shown": transcript[0] === "user: Hallo HAL, wie geht es dir?",
+  "HAL answer shown": transcript[1] === "hal: Guten Abend, Dave. Mir geht es ausgezeichnet.",
+  "speech synthesized sentence by sentence": JSON.stringify(calls.tts) === JSON.stringify(["Guten Abend, Dave.", "Mir geht es ausgezeichnet."]),
+  "browser access header sent": req?.headers["anthropic-dangerous-direct-browser-access"] === "true",
+  "MCP beta + fallback beta sent": /mcp-client-2025-11-20/.test(req?.headers["anthropic-beta"] ?? "") && /server-side-fallback/.test(req?.headers["anthropic-beta"] ?? ""),
+  "MCP server wired": req?.body.mcp_servers?.[0]?.name === "notizen" && req?.body.tools?.[0]?.type === "mcp_toolset",
+  "model + effort": req?.body.model === "claude-opus-5-5" && req?.body.output_config?.effort === "low",
+  "streaming": req?.body.stream === true,
+  "no page errors": errors.length === 0,
+};
+console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
+let ok = true;
+for (const [name, pass] of Object.entries(checks)) {
+  console.log(`${pass ? "✓" : "✗"} ${name}`);
+  ok &&= pass;
+}
+await browser.close();
+server.close();
+process.exit(ok ? 0 : 1);

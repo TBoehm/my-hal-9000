@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="HAL 9000 – ein Sprach-Assistent im Browser, angetrieben von Claude." />
+    <title>HAL 9000</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23111' stroke='%23999' stroke-width='6'/%3E%3Ccircle cx='50' cy='50' r='26' fill='%23d00'/%3E%3Ccircle cx='50' cy='50' r='7' fill='%23fd6'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/ui/styles.css" />
+  </head>
+  <body data-state="off">
+    <main class="stage">
+      <section class="panel" aria-label="HAL 9000">
+        <header class="nameplate" aria-hidden="true"><span class="hal">HAL</span><span class="num">9000</span></header>
+        <button id="eye" class="eye" type="button" aria-label="HAL einschalten">
+          <span class="eye__rim"></span>
+          <span class="eye__glass">
+            <canvas class="eye__reflection" aria-hidden="true"></canvas>
+            <span class="eye__glow"></span>
+            <span class="eye__iris"></span>
+            <span class="eye__core"></span>
+            <span class="eye__scan"></span>
+          </span>
+          <span class="eye__sheen"></span>
+        </button>
+        <div class="grille" aria-hidden="true"></div>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite">Berühre das Auge, um HAL zu aktivieren.</p>
+      <p id="interim" class="interim" aria-live="polite"></p>
+    </main>
+
+    <video id="camera" class="camera" playsinline muted hidden></video>
+    <p id="cue" class="cue" aria-live="polite"></p>
+
+    <nav class="toolbar" aria-label="Steuerung">
+      <button id="btn-power" type="button" title="Ein/Aus (Leertaste)">⏻</button>
+      <button id="btn-camera" type="button" title="Kamera ein/aus" aria-pressed="false">◉</button>
+      <button id="btn-transcript" type="button" title="Gesprächsverlauf" aria-pressed="false">☰</button>
+      <button id="btn-reset" type="button" title="Gespräch zurücksetzen">↺</button>
+      <button id="btn-settings" type="button" title="Einstellungen">⚙</button>
+    </nav>
+
+    <aside id="transcript" class="transcript" hidden aria-label="Gesprächsverlauf">
+      <h2>Logbuch</h2>
+      <ol id="transcript-list"></ol>
+    </aside>
+
+    <div id="toast" class="toast" role="alert" hidden></div>
+
+    <dialog id="settings" class="settings">
+      <form method="dialog" id="settings-form">
+        <header>
+          <h2>Systemkonfiguration</h2>
+          <p id="settings-hint" class="hint"></p>
+        </header>
+
+        <fieldset>
+          <legend>Gehirn · Claude</legend>
+          <label>Anthropic API-Key
+            <input data-setting="anthropicKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
+          </label>
+          <p class="note">Einen Key gibt es in der <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. Claude-Pro/Max- oder ChatGPT-Abos lassen sich in Web-Apps von Drittanbietern nicht verwenden.</p>
+          <div class="row">
+            <label>Modell
+              <input data-setting="model" list="models" />
+              <datalist id="models">
+                <option value="claude-opus-5-5">Claude Opus 5.5 – klug, Standard</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 – schnell</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5 – am schnellsten, günstig</option>
+              </datalist>
+            </label>
+            <label>Denktiefe
+              <select data-setting="effort">
+                <option value="low">niedrig (schnell)</option>
+                <option value="medium">mittel</option>
+                <option value="high">hoch (langsam)</option>
+              </select>
+            </label>
+          </div>
+          <label class="check"><input data-setting="fastMode" type="checkbox" /> Fast Mode (nur Opus 5.5, bis zu 2,5× schneller, doppelter Preis)</label>
+          <div class="row">
+            <label>Dein Name <input data-setting="userName" /></label>
+            <label>Sprache
+              <select data-setting="language">
+                <option value="de-DE">Deutsch</option>
+                <option value="en-US">English</option>
+              </select>
+            </label>
+          </div>
+          <label>Zusätzliche Anweisungen an HAL
+            <textarea data-setting="customInstructions" rows="2" placeholder="z. B. Du duzt mich und bist etwas sarkastisch."></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Ohren · Spracherkennung</legend>
+          <label>Anbieter
+            <select data-setting="sttProvider">
+              <option value="browser">Browser (kostenlos, sehr schnell – Chrome, Edge, Safari)</option>
+              <option value="groq">Groq Whisper (sehr schnell, günstig)</option>
+              <option value="openai">OpenAI (gpt-4o-mini-transcribe / Whisper)</option>
+            </select>
+          </label>
+          <label>OpenAI API-Key <input data-setting="openaiKey" type="password" autocomplete="off" placeholder="sk-…" /></label>
+          <label>Groq API-Key <input data-setting="groqKey" type="password" autocomplete="off" placeholder="gsk_…" /></label>
+          <div class="row">
+            <label>OpenAI-Modell
+              <select data-setting="openaiSttModel">
+                <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option>
+                <option value="gpt-4o-transcribe">gpt-4o-transcribe</option>
+                <option value="whisper-1">whisper-1</option>
+              </select>
+            </label>
+            <label>Pause bis Satzende: <output data-for="silenceMs"></output> ms
+              <input data-setting="silenceMs" type="range" min="300" max="2000" step="50" />
+            </label>
+          </div>
+          <label>Mikrofon-Empfindlichkeit (Whisper)
+            <input data-setting="micSensitivity" type="range" min="0" max="1" step="0.05" />
+          </label>
+          <label class="check"><input data-setting="bargeIn" type="checkbox" /> HAL durch Sprechen unterbrechen (experimentell, Kopfhörer empfohlen)</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Stimme · Sprachausgabe</legend>
+          <label>Anbieter
+            <select data-setting="ttsProvider">
+              <option value="openai">OpenAI gpt-4o-mini-tts (steuerbarer Sprechstil – empfohlen)</option>
+              <option value="elevenlabs">ElevenLabs (eigene oder geklonte Stimme)</option>
+              <option value="browser">Browser-Stimme (kostenlos, offline)</option>
+            </select>
+          </label>
+          <div class="row">
+            <label>OpenAI-Stimme
+              <select data-setting="openaiVoice">
+                <option>echo</option><option>cedar</option><option>onyx</option><option>ash</option>
+                <option>ballad</option><option>verse</option><option>sage</option><option>alloy</option>
+              </select>
+            </label>
+            <label>Browser-Stimme <select data-setting="browserVoice" id="browser-voices"></select></label>
+          </div>
+          <label>Sprechstil (OpenAI)
+            <textarea data-setting="ttsInstructions" rows="3"></textarea>
+          </label>
+          <label>ElevenLabs API-Key <input data-setting="elevenLabsKey" type="password" autocomplete="off" /></label>
+          <div class="row">
+            <label>ElevenLabs Voice-ID <input data-setting="elevenLabsVoiceId" /></label>
+            <label>ElevenLabs-Modell
+              <select data-setting="elevenLabsModel">
+                <option value="eleven_flash_v2_5">Flash v2.5 (schnellste)</option>
+                <option value="eleven_turbo_v2_5">Turbo v2.5</option>
+                <option value="eleven_multilingual_v2">Multilingual v2 (beste Qualität)</option>
+              </select>
+            </label>
+          </div>
+          <label class="check"><input data-setting="halFilter" type="checkbox" /> HAL-Klangfilter (Raumklang, Bordcomputer-EQ, Tonhöhe)</label>
+          <label>Tonhöhe: <output data-for="pitch"></output>
+            <input data-setting="pitch" type="range" min="0.8" max="1" step="0.01" />
+          </label>
+          <label class="check"><input data-setting="greeting" type="checkbox" /> Begrüßung beim Einschalten</label>
+          <button type="button" id="btn-test-voice" class="secondary">Stimme testen</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Augen · Kamera</legend>
+          <label class="check"><input data-setting="cameraEnabled" type="checkbox" /> Kamera beim Einschalten aktivieren</label>
+          <label class="check"><input data-setting="gestureInterrupt" type="checkbox" /> Offene Hand ✋ unterbricht HAL</label>
+          <label>Spiegelung des Kamerabilds in der Linse: <output data-for="lensReflection"></output>
+            <input data-setting="lensReflection" type="range" min="0" max="0.5" step="0.02" />
+          </label>
+          <label class="check"><input data-setting="sendSnapshots" type="checkbox" /> Bei jeder Frage ein Kamerabild an Claude senden (HAL „sieht“ dich)</label>
+          <p class="note">Mimik und Gesten werden lokal im Browser erkannt (MediaPipe). Ohne die letzte Option gehen nur kurze Textbeschreibungen wie „lächelt“ an Claude.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Werkzeuge · MCP-Server</legend>
+          <p class="note">Remote-MCP-Server (HTTPS, öffentlich erreichbar) werden über den MCP-Connector der Claude API angebunden – Anthropic verbindet sich serverseitig. Lokale Server (localhost) funktionieren daher nicht.</p>
+          <div id="mcp-list" class="mcp-list"></div>
+          <button type="button" id="btn-add-mcp" class="secondary">+ MCP-Server hinzufügen</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Datenschutz</legend>
+          <label class="check"><input data-setting="persistKeys" type="checkbox" /> API-Keys dauerhaft in diesem Browser speichern</label>
+          <p class="note">Keys bleiben ausschließlich in deinem Browser und gehen nur direkt an die jeweiligen Anbieter. Achtung: Alle GitHub-Pages-Projekte desselben Accounts teilen sich einen Browser-Speicher. Auf fremden Geräten die Option deaktivieren.</p>
+        </fieldset>
+
+        <footer>
+          <button value="cancel" class="secondary" formnovalidate>Abbrechen</button>
+          <button value="save" id="btn-save">Speichern</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

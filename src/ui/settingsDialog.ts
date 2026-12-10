@@ -1,0 +1,117 @@
+import { requireElement } from "./dom";
+import { normalizeSettings, type McpServer, type Settings } from "../domain/settings";
+
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** Two-way binding between the settings <dialog> and a Settings object. */
+export class SettingsDialog {
+  private readonly form: HTMLFormElement;
+  private readonly mcpList: HTMLElement;
+
+  constructor(
+    private readonly dialog: HTMLDialogElement,
+    private readonly hooks: {
+      onSave(settings: Settings): void;
+      onTestVoice(settings: Settings): void;
+      browserVoices(language: string): { name: string; lang: string }[];
+    },
+  ) {
+    this.form = requireElement<HTMLFormElement>("form", dialog);
+    this.mcpList = requireElement("#mcp-list", dialog);
+
+    requireElement("#btn-add-mcp", dialog).addEventListener("click", () =>
+      this.addMcpRow({ name: "", url: "", token: "", enabled: true }),
+    );
+    requireElement("#btn-test-voice", dialog).addEventListener("click", () => this.hooks.onTestVoice(this.read()));
+    this.form.addEventListener("input", (e) => this.syncOutputs(e.target));
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue === "save") this.hooks.onSave(this.read());
+    });
+  }
+
+  open(settings: Settings, hint = ""): void {
+    this.write(settings);
+    requireElement("#settings-hint", this.dialog).textContent = hint;
+    this.dialog.returnValue = "";
+    this.dialog.showModal();
+  }
+
+  private fields(): Field[] {
+    return [...this.form.querySelectorAll<Field>("[data-setting]")];
+  }
+
+  private write(settings: Settings): void {
+    this.fillBrowserVoices(settings);
+    for (const field of this.fields()) {
+      const value = settings[field.dataset.setting as keyof Settings];
+      if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = Boolean(value);
+      else field.value = String(value ?? "");
+      this.syncOutputs(field);
+    }
+    this.mcpList.replaceChildren();
+    settings.mcpServers.forEach((s) => this.addMcpRow(s));
+  }
+
+  private read(): Settings {
+    const raw: Record<string, unknown> = {};
+    for (const field of this.fields()) {
+      const key = field.dataset.setting;
+      if (!key) continue;
+      if (field instanceof HTMLInputElement && field.type === "checkbox") raw[key] = field.checked;
+      else if (field instanceof HTMLInputElement && (field.type === "range" || field.type === "number"))
+        raw[key] = Number(field.value);
+      else raw[key] = field.value;
+    }
+    raw.mcpServers = [...this.mcpList.querySelectorAll<HTMLElement>(".mcp-row")].map((row) => {
+      const get = (k: string) => requireElement<HTMLInputElement>(`[data-mcp="${k}"]`, row);
+      return { enabled: get("enabled").checked, name: get("name").value, url: get("url").value, token: get("token").value };
+    });
+    return normalizeSettings(raw);
+  }
+
+  private addMcpRow(server: McpServer): void {
+    const row = document.createElement("div");
+    row.className = "mcp-row";
+    const input = (key: string, value: string, placeholder: string, type = "text") => {
+      const el = document.createElement("input");
+      el.type = type;
+      el.dataset.mcp = key;
+      el.placeholder = placeholder;
+      el.value = value;
+      el.setAttribute("aria-label", placeholder);
+      if (type === "password") el.autocomplete = "off";
+      return el;
+    };
+    const enabled = document.createElement("input");
+    enabled.type = "checkbox";
+    enabled.dataset.mcp = "enabled";
+    enabled.checked = server.enabled;
+    enabled.title = "aktiv";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.textContent = "✕";
+    remove.title = "Entfernen";
+    remove.addEventListener("click", () => row.remove());
+    row.append(
+      enabled,
+      input("name", server.name, "Name"),
+      input("url", server.url, "https://…/mcp", "url"),
+      input("token", server.token, "Token (optional)", "password"),
+      remove,
+    );
+    this.mcpList.append(row);
+  }
+
+  private fillBrowserVoices(settings: Settings): void {
+    const select = requireElement<HTMLSelectElement>("#browser-voices", this.form);
+    const voices = this.hooks.browserVoices(settings.language);
+    select.replaceChildren(new Option("automatisch", ""), ...voices.map((v) => new Option(`${v.name} (${v.lang})`, v.name)));
+  }
+
+  private syncOutputs(target: EventTarget | null): void {
+    if (!(target instanceof HTMLInputElement) || target.type !== "range") return;
+    const out = this.form.querySelector<HTMLOutputElement>(`output[data-for="${target.dataset.setting}"]`);
+    if (out) out.value = target.value;
+  }
+}

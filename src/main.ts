@@ -1,0 +1,268 @@
+/**
+ * Composition root: wires infrastructure adapters into the application
+ * layer and the UI. No business logic lives here.
+ */
+import { HalController, type HalState } from "./application/halController";
+import { missingRequirements, type Settings } from "./domain/settings";
+import { AudioEngine } from "./infrastructure/audio/audioEngine";
+import { sensitivityToThreshold } from "./infrastructure/audio/levels";
+import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
+import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { SettingsStore } from "./infrastructure/storage/settingsStore";
+import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
+import { WebSpeechRecognizer } from "./infrastructure/stt/webSpeechRecognizer";
+import { WhisperRecognizer } from "./infrastructure/stt/whisperRecognizer";
+import { availableBrowserVoices, BrowserSynthesizer } from "./infrastructure/tts/browserSynthesizer";
+import { HttpSynthesizer } from "./infrastructure/tts/httpSynthesizer";
+import { RoutingSynthesizer } from "./infrastructure/tts/routingSynthesizer";
+import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/tts/speechRequests";
+import { requireElement } from "./ui/dom";
+import { EyeView } from "./ui/eyeView";
+import { LensReflection } from "./ui/lensReflection";
+import { SettingsDialog } from "./ui/settingsDialog";
+import { TranscriptView } from "./ui/transcriptView";
+
+const $ = <T extends HTMLElement>(sel: string) => requireElement<T>(sel);
+
+// ---------- state & adapters ----------
+const store = new SettingsStore(localStorage, sessionStorage);
+let settings: Settings = store.load();
+const getSettings = () => settings;
+
+const audio = new AudioEngine();
+const camera = new CameraObserver(getSettings);
+const whisper = new WhisperRecognizer(audio, getSettings);
+const recognizer = new RoutingRecognizer(getSettings, {
+  browser: new WebSpeechRecognizer(getSettings),
+  openai: whisper,
+  groq: whisper,
+});
+const synthesizer = new RoutingSynthesizer(getSettings, {
+  openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
+  elevenlabs: new HttpSynthesizer("ElevenLabs", audio, getSettings, elevenLabsSpeechRequest),
+  browser: new BrowserSynthesizer(getSettings),
+});
+
+// ---------- UI ----------
+const statusEl = $("#status");
+const interimEl = $("#interim");
+const toastEl = $("#toast");
+const cueEl = $("#cue");
+const videoEl = $<HTMLVideoElement>("#camera");
+const transcript = new TranscriptView($<HTMLOListElement>("#transcript-list"));
+
+const STATUS: Record<HalState, string> = {
+  off: "Berühre das Auge, um HAL zu aktivieren.",
+  listening: "Ich höre zu",
+  thinking: "Verarbeite",
+  speaking: "HAL spricht · Berühren zum Unterbrechen",
+};
+
+let toastTimer: number | undefined;
+function toast(message: string): void {
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), 7000);
+}
+
+const controller = new HalController({
+  recognizer,
+  languageModel: new ClaudeLanguageModel(getSettings),
+  synthesizer,
+  observer: { observe: () => camera.observe() },
+  settings: getSettings,
+  events: {
+    onState(state) {
+      document.body.dataset.state = state;
+      statusEl.textContent = STATUS[state];
+      if (state !== "listening") interimEl.textContent = "";
+      $("#eye").setAttribute("aria-label", state === "off" ? "HAL einschalten" : "HAL unterbrechen");
+    },
+    onInterim: (text) => (interimEl.textContent = text),
+    onTranscript(role, text) {
+      transcript.add(role, text, settings.userName);
+      interimEl.textContent = role === "user" ? `„${text}“` : "";
+    },
+    onError: toast,
+  },
+});
+
+const eye = new EyeView(document.documentElement, $("#eye"), () => ({
+  state: controller.state,
+  levels: { mic: audio.micLevel(), out: audio.outputLevel() },
+  cues: camera.running ? camera.cues : null,
+}));
+eye.start();
+
+new LensReflection(
+  $<HTMLCanvasElement>(".eye__reflection"),
+  () => (camera.running ? videoEl : null),
+  () => settings.lensReflection,
+).start();
+
+const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
+  onSave(next) {
+    settings = next;
+    store.save(next);
+    applyAudioSettings();
+  },
+  async onTestVoice(draft) {
+    const previous = settings;
+    settings = draft;
+    try {
+      await audio.unlock();
+      applyAudioSettings();
+      const line =
+        draft.language === "de-DE"
+          ? `Guten Abend, ${draft.userName}. Ich bin ein HAL 9000 Computer. Ich bin voll funktionsfähig.`
+          : `Good evening, ${draft.userName}. I am a HAL 9000 computer. I am completely operational.`;
+      const speech = await synthesizer.prepare(line, new AbortController().signal);
+      await speech.play(new AbortController().signal);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    } finally {
+      settings = previous;
+      applyAudioSettings();
+    }
+  },
+  browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
+});
+
+function applyAudioSettings(): void {
+  audio.pitch = settings.pitch;
+  try {
+    audio.setHalFilter(settings.halFilter);
+  } catch {
+    /* audio not unlocked yet – applied on unlock */
+  }
+}
+applyAudioSettings();
+
+// ---------- actions ----------
+async function powerOn(): Promise<void> {
+  const missing = missingRequirements(settings);
+  if (missing.length > 0) {
+    dialog.open(settings, `Bitte noch eintragen: ${missing.join(", ")}.`);
+    return;
+  }
+  try {
+    await audio.unlock();
+    applyAudioSettings();
+    await audio.microphone();
+  } catch {
+    toast("Ohne Mikrofon kann ich dich nicht hören. Bitte den Zugriff erlauben.");
+    return;
+  }
+  eye.boot();
+  if (settings.cameraEnabled) void toggleCamera(true);
+  await controller.start();
+}
+
+function powerOff(): void {
+  controller.stop();
+  camera.stop();
+  videoEl.hidden = true;
+  $("#btn-camera").setAttribute("aria-pressed", "false");
+}
+
+function onEye(): void {
+  if (controller.state === "off") void powerOn();
+  else if (controller.state === "thinking" || controller.state === "speaking") controller.interrupt();
+}
+
+async function toggleCamera(force?: boolean): Promise<void> {
+  const on = force ?? !camera.running;
+  const btn = $("#btn-camera");
+  if (!on) {
+    camera.stop();
+    videoEl.hidden = true;
+    btn.setAttribute("aria-pressed", "false");
+    return;
+  }
+  try {
+    videoEl.hidden = false;
+    cueEl.textContent = "Kamera startet …";
+    await camera.start(videoEl);
+    btn.setAttribute("aria-pressed", "true");
+    cueEl.textContent = "";
+    camera.analysis.catch((e: unknown) =>
+      toast(
+        `Mimik- und Gestenerkennung nicht verfügbar: ${
+          e instanceof Error ? e.message : "Modelle konnten nicht geladen werden (Netzwerk/Firewall?)"
+        }`,
+      ),
+    );
+  } catch (e) {
+    camera.stop();
+    videoEl.hidden = true;
+    cueEl.textContent = "";
+    toast(`Kamera nicht verfügbar: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+const GESTURE_LABEL: Record<string, string> = {
+  Open_Palm: "✋ Stopp",
+  Thumb_Up: "👍",
+  Thumb_Down: "👎",
+  Victory: "✌",
+  Pointing_Up: "☝",
+  Closed_Fist: "✊",
+  ILoveYou: "🤟",
+};
+
+let cueTimer: number | undefined;
+camera.onEvent((event) => {
+  if (!event.startsWith("gesture:")) return;
+  const gesture = event.slice("gesture:".length);
+  eye.pulse();
+  cueEl.textContent = GESTURE_LABEL[gesture] ?? gesture;
+  clearTimeout(cueTimer);
+  cueTimer = window.setTimeout(() => (cueEl.textContent = ""), 1500);
+  const busy = controller.state === "thinking" || controller.state === "speaking";
+  if (gesture === "Open_Palm" && settings.gestureInterrupt && busy) controller.interrupt();
+});
+
+// Barge-in: interrupt HAL when the user talks over it (needs echo cancellation/headphones).
+let loudSince = 0;
+setInterval(() => {
+  if (!settings.bargeIn || controller.state !== "speaking") {
+    loudSince = 0;
+    return;
+  }
+  const loud = audio.micLevel() > sensitivityToThreshold(settings.micSensitivity) * 2.5;
+  const now = performance.now();
+  if (!loud) loudSince = 0;
+  else if (!loudSince) loudSince = now;
+  else if (now - loudSince > 300) {
+    loudSince = 0;
+    controller.interrupt();
+  }
+}, 30);
+
+// ---------- wiring ----------
+$("#eye").addEventListener("click", onEye);
+$("#btn-power").addEventListener("click", () => (controller.state === "off" ? void powerOn() : powerOff()));
+$("#btn-camera").addEventListener("click", () => void toggleCamera());
+$("#btn-settings").addEventListener("click", () => dialog.open(settings));
+$("#btn-reset").addEventListener("click", () => {
+  controller.resetConversation();
+  transcript.clear();
+  toast("Gespräch zurückgesetzt.");
+});
+$("#btn-transcript").addEventListener("click", (e) => {
+  const panel = $("#transcript");
+  panel.hidden = !panel.hidden;
+  (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!panel.hidden));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  e.preventDefault();
+  onEye();
+});
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => undefined;
+
+if (missingRequirements(settings).length > 0) {
+  statusEl.textContent = "Erst konfigurieren: ⚙ unten rechts.";
+}
