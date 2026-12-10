@@ -82,12 +82,12 @@ const calls = { stt: 0, claude: [], tts: [] };
 await page.route("https://api.groq.com/**", (route) => {
   if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
   calls.stt++;
-  return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Hallo HAL, wie geht es dir?" }) });
+  return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Hello HAL, how are you?" }) });
 });
 await page.route("https://api.anthropic.com/**", (route) => {
   if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
   calls.claude.push({ headers: route.request().headers(), body: JSON.parse(route.request().postData()) });
-  return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: sse(["Guten Abend, Dave. ", "Mir geht es ", "ausgezeichnet."]) });
+  return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: sse(["Good evening, Dave. ", "I am feeling ", "excellent."]) });
 });
 await page.route("https://api.openai.com/**", (route) => {
   if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -99,7 +99,7 @@ await page.addInitScript(() => {
   localStorage.setItem("hal9000.settings", JSON.stringify({
     anthropicKey: "sk-ant-test", openaiKey: "sk-test", groqKey: "gsk-test",
     sttProvider: "groq", ttsProvider: "openai", greeting: false, micSensitivity: 1, silenceMs: 400,
-    mcpServers: [{ name: "Notizen", url: "https://mcp.example.com/mcp", token: "t0k" }],
+    mcpServers: [{ name: "Notes", url: "https://mcp.example.com/mcp", token: "t0k" }],
   }));
 });
 
@@ -125,12 +125,12 @@ await page.screenshot({ path: process.env.SHOT_ON ?? "/tmp/hal-on.png" });
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
-  "user transcript shown": transcript[0] === "user: Hallo HAL, wie geht es dir?",
-  "HAL answer shown": transcript[1] === "hal: Guten Abend, Dave. Mir geht es ausgezeichnet.",
-  "speech synthesized sentence by sentence": JSON.stringify(calls.tts) === JSON.stringify(["Guten Abend, Dave.", "Mir geht es ausgezeichnet."]),
+  "user transcript shown": transcript[0] === "user: Hello HAL, how are you?",
+  "HAL answer shown": transcript[1] === "hal: Good evening, Dave. I am feeling excellent.",
+  "speech synthesized sentence by sentence": JSON.stringify(calls.tts) === JSON.stringify(["Good evening, Dave.", "I am feeling excellent."]),
   "browser access header sent": req?.headers["anthropic-dangerous-direct-browser-access"] === "true",
   "MCP beta + fallback beta sent": /mcp-client-2025-11-20/.test(req?.headers["anthropic-beta"] ?? "") && /server-side-fallback/.test(req?.headers["anthropic-beta"] ?? ""),
-  "MCP server wired": req?.body.mcp_servers?.[0]?.name === "notizen" && req?.body.tools?.[0]?.type === "mcp_toolset",
+  "MCP server wired": req?.body.mcp_servers?.[0]?.name === "notes" && req?.body.tools?.[0]?.type === "mcp_toolset",
   "model + effort": req?.body.model === "claude-opus-5-5" && req?.body.output_config?.effort === "low",
   "streaming": req?.body.stream === true,
   "no page errors": errors.length === 0,

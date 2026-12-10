@@ -23,7 +23,7 @@ describe("elevenLabsSpeechRequest", () => {
     );
     expect(r.init.headers).toMatchObject({ "xi-api-key": "e" });
     const body = JSON.parse(r.init.body as string);
-    expect(body).toMatchObject({ text: "Hallo.", model_id: "eleven_flash_v2_5", language_code: "de" });
+    expect(body).toMatchObject({ text: "Hallo.", model_id: "eleven_flash_v2_5", language_code: "en" });
     expect(body.voice_settings.stability).toBeGreaterThan(0.6);
   });
 });

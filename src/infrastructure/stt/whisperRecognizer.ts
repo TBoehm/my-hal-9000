@@ -23,7 +23,7 @@ export class WhisperRecognizer implements SpeechRecognizer {
   async listen(signal: AbortSignal, onInterim?: (text: string) => void): Promise<string | null> {
     const settings = this.settings();
     const target = transcriptionTarget(settings);
-    if (!target) throw new Error("Kein Whisper-Anbieter konfiguriert.");
+    if (!target) throw new Error("No Whisper provider configured.");
     const stream = await this.audio.microphone();
 
     for (;;) {

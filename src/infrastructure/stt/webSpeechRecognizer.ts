@@ -40,7 +40,7 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
     const Ctor = getCtor();
     if (!Ctor) {
       return Promise.reject(
-        new Error("Dieser Browser unterstützt keine eingebaute Spracherkennung. Bitte Whisper (OpenAI/Groq) wählen."),
+        new Error("This browser has no built-in speech recognition. Please choose Whisper (OpenAI/Groq)."),
       );
     }
     return new Promise((resolve, reject) => {
@@ -78,9 +78,9 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
       rec.onerror = (e) => {
         if (e.error === "no-speech" || e.error === "aborted") return done(null);
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-          return done(null, new Error("Mikrofonzugriff verweigert."));
+          return done(null, new Error("Microphone access denied."));
         }
-        done(null, new Error(`Spracherkennung: ${e.error}`));
+        done(null, new Error(`Speech recognition: ${e.error}`));
       };
       rec.onend = () => done((finalText || interim).trim() || null);
       rec.start();

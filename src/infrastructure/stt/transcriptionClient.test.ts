@@ -8,17 +8,17 @@ describe("transcriptionTarget", () => {
       url: "https://api.openai.com/v1/audio/transcriptions",
       key: "o",
       model: "gpt-4o-mini-transcribe",
-      language: "de",
+      language: "en",
     });
   });
 
   it("targets Groq with whisper-large-v3-turbo", () => {
-    const t = transcriptionTarget({ ...DEFAULT_SETTINGS, sttProvider: "groq", groqKey: "g", language: "en-US" });
+    const t = transcriptionTarget({ ...DEFAULT_SETTINGS, sttProvider: "groq", groqKey: "g", language: "de-DE" });
     expect(t).toMatchObject({
       url: "https://api.groq.com/openai/v1/audio/transcriptions",
       key: "g",
       model: "whisper-large-v3-turbo",
-      language: "en",
+      language: "de",
     });
   });
 

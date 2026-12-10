@@ -61,12 +61,12 @@ export class ClaudeLanguageModel implements LanguageModel {
 }
 
 function describeError(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return "Anthropic: API-Key ungültig (401).";
-  if (error instanceof Anthropic.PermissionDeniedError) return "Anthropic: Zugriff verweigert (403).";
-  if (error instanceof Anthropic.NotFoundError) return "Anthropic: Modell nicht gefunden (404).";
-  if (error instanceof Anthropic.RateLimitError) return "Anthropic: Rate-Limit erreicht (429).";
+  if (error instanceof Anthropic.AuthenticationError) return "Anthropic: invalid API key (401).";
+  if (error instanceof Anthropic.PermissionDeniedError) return "Anthropic: access denied (403).";
+  if (error instanceof Anthropic.NotFoundError) return "Anthropic: model not found (404).";
+  if (error instanceof Anthropic.RateLimitError) return "Anthropic: rate limit reached (429).";
   if (error instanceof Anthropic.BadRequestError) return `Anthropic: ${error.message}`;
-  if (error instanceof Anthropic.APIConnectionError) return "Anthropic: Keine Verbindung zur API.";
+  if (error instanceof Anthropic.APIConnectionError) return "Anthropic: cannot reach the API.";
   if (error instanceof Anthropic.APIError) return `Anthropic: ${error.message}`;
   return error instanceof Error ? error.message : String(error);
 }

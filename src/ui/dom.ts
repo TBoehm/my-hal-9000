@@ -4,6 +4,6 @@ export function requireElement<T extends Element = HTMLElement>(
   root: ParentNode = document,
 ): T {
   const el = root.querySelector<T>(selector);
-  if (!el) throw new Error(`UI-Element fehlt: ${selector}`);
+  if (!el) throw new Error(`Missing UI element: ${selector}`);
   return el;
 }

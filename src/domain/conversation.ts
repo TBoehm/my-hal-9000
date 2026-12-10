@@ -13,7 +13,7 @@ export interface AssistantMessage {
 }
 export type Message = UserMessage | AssistantMessage;
 
-export const INTERRUPTED_SUFFIX = " … [vom Nutzer unterbrochen]";
+export const INTERRUPTED_SUFFIX = " … [interrupted by the user]";
 
 export class Conversation {
   private history: Message[] = [];

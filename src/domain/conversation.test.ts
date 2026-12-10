@@ -28,7 +28,7 @@ describe("Conversation", () => {
     c.interruptAssistant("Es war einmal");
     expect(c.messages[1]).toEqual({
       role: "assistant",
-      content: [{ type: "text", text: "Es war einmal … [vom Nutzer unterbrochen]" }],
+      content: [{ type: "text", text: "Es war einmal … [interrupted by the user]" }],
     });
   });
 

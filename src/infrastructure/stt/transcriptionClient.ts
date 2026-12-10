@@ -38,7 +38,7 @@ export async function transcribe(target: TranscriptionTarget, audio: Blob, signa
     body: form,
     signal,
   });
-  if (!res.ok) throw new Error(`Transkription fehlgeschlagen (${res.status}): ${await safeText(res)}`);
+  if (!res.ok) throw new Error(`Transcription failed (${res.status}): ${await safeText(res)}`);
   const json = (await res.json()) as { text?: string };
   return json.text ?? "";
 }

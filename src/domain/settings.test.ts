@@ -27,6 +27,10 @@ describe("normalizeSettings", () => {
     expect(s.lensReflection).toBe(0.5);
   });
 
+  it("defaults to English", () => {
+    expect(DEFAULT_SETTINGS.language).toBe("en-US");
+  });
+
   it("enables a subtle lens reflection by default", () => {
     expect(DEFAULT_SETTINGS.lensReflection).toBeGreaterThan(0);
     expect(DEFAULT_SETTINGS.lensReflection).toBeLessThanOrEqual(0.25);
@@ -60,19 +64,19 @@ describe("normalizeSettings", () => {
 
 describe("missingRequirements", () => {
   it("requires an Anthropic key", () => {
-    expect(missingRequirements(DEFAULT_SETTINGS)).toContain("Anthropic API-Key");
+    expect(missingRequirements(DEFAULT_SETTINGS)).toContain("Anthropic API key");
   });
 
   it("requires provider keys only for the chosen providers", () => {
     const base = { ...DEFAULT_SETTINGS, anthropicKey: "k" };
     expect(missingRequirements({ ...base, sttProvider: "browser", ttsProvider: "browser" })).toEqual([]);
     expect(missingRequirements({ ...base, sttProvider: "openai", ttsProvider: "browser" })).toEqual([
-      "OpenAI API-Key",
+      "OpenAI API key",
     ]);
     expect(missingRequirements({ ...base, sttProvider: "groq", ttsProvider: "elevenlabs" })).toEqual([
-      "Groq API-Key",
-      "ElevenLabs API-Key",
-      "ElevenLabs Voice-ID",
+      "Groq API key",
+      "ElevenLabs API key",
+      "ElevenLabs voice ID",
     ]);
   });
 });
