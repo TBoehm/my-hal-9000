@@ -86,12 +86,12 @@ export class SettingsDialog {
     enabled.type = "checkbox";
     enabled.dataset.mcp = "enabled";
     enabled.checked = server.enabled;
-    enabled.title = "aktiv";
+    enabled.title = "enabled";
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "secondary";
     remove.textContent = "✕";
-    remove.title = "Entfernen";
+    remove.title = "Remove";
     remove.addEventListener("click", () => row.remove());
     row.append(
       enabled,
@@ -106,7 +106,7 @@ export class SettingsDialog {
   private fillBrowserVoices(settings: Settings): void {
     const select = requireElement<HTMLSelectElement>("#browser-voices", this.form);
     const voices = this.hooks.browserVoices(settings.language);
-    select.replaceChildren(new Option("automatisch", ""), ...voices.map((v) => new Option(`${v.name} (${v.lang})`, v.name)));
+    select.replaceChildren(new Option("automatic", ""), ...voices.map((v) => new Option(`${v.name} (${v.lang})`, v.name)));
   }
 
   private syncOutputs(target: EventTarget | null): void {

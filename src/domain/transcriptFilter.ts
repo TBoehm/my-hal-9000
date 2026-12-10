@@ -11,6 +11,7 @@ const HALLUCINATIONS: RegExp[] = [
   /^(\[|\()?(musik|music|applaus|applause|stille|silence)(\]|\))?[.!]?$/i,
   /^bis zum nächsten mal[.!]?$/i,
   /^tschüss[.!]?$/i,
+  /^(you|bye)[.!]?$/i,
 ];
 
 export function cleanTranscript(raw: string | null | undefined): string | null {

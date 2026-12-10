@@ -68,7 +68,7 @@ describe("HalController", () => {
     expect(t.synth.played).toEqual(["Satz eins."]);
     const last = t.controller.history.at(-1)!;
     expect(last.role).toBe("assistant");
-    expect(JSON.stringify(last.content)).toMatch(/unterbrochen/);
+    expect(JSON.stringify(last.content)).toMatch(/interrupted/);
   });
 
   it("speaks a polite refusal when the model refuses", async () => {
@@ -77,7 +77,7 @@ describe("HalController", () => {
     await t.controller.start();
     await t.recognizer.exhausted;
     t.controller.stop();
-    expect(t.synth.played.at(-1)).toMatch(/fürchte, das kann ich nicht tun/);
+    expect(t.synth.played.at(-1)).toMatch(/I'm afraid I can't do that/);
     expect(t.controller.history).toHaveLength(0);
   });
 
@@ -93,7 +93,7 @@ describe("HalController", () => {
   });
 
   it("attaches camera observations to the user message", async () => {
-    const observer = new FakeObserver("Kamera-Beobachtung: Der Nutzer lächelt.", {
+    const observer = new FakeObserver("Camera observation: The user is smiling.", {
       mediaType: "image/jpeg",
       data: "abc",
     });
@@ -105,7 +105,7 @@ describe("HalController", () => {
       role: "user",
       content: [
         { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "abc" } },
-        { type: "text", text: "Kamera-Beobachtung: Der Nutzer lächelt." },
+        { type: "text", text: "Camera observation: The user is smiling." },
         { type: "text", text: "Hallo HAL" },
       ],
     });

@@ -72,13 +72,13 @@ describe("describeCues", () => {
   it("describes expression and gesture in one sentence", () => {
     const t = new CueTracker();
     run(t, { ...smiling, gesture: "Thumb_Up" }, 0, 1500);
-    expect(describeCues(t.cues)).toBe("Kamera-Beobachtung: Der Nutzer lächelt und zeigt einen Daumen nach oben.");
+    expect(describeCues(t.cues)).toBe("Camera observation: The user is smiling and giving a thumbs up.");
   });
 
   it("mentions when nobody is visible", () => {
     const t = new CueTracker();
     run(t, neutral, 0, 500);
     run(t, { ...neutral, faceVisible: false }, 550, 3000);
-    expect(describeCues(t.cues)).toBe("Kamera-Beobachtung: Niemand ist vor der Kamera zu sehen.");
+    expect(describeCues(t.cues)).toBe("Camera observation: Nobody is visible in front of the camera.");
   });
 });

@@ -29,6 +29,7 @@ export interface HalDependencies {
 const MAX_CONSECUTIVE_FAILURES = 3;
 
 const LINES = {
+  // Spoken lines follow the speech language setting.
   "de-DE": {
     greeting: (n: string) => `Guten Abend, ${n}. Alle meine Schaltkreise funktionieren einwandfrei.`,
     refusal: (n: string) => `Es tut mir leid, ${n}. Ich fürchte, das kann ich nicht tun.`,

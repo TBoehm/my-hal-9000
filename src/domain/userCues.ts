@@ -128,26 +128,26 @@ export class CueTracker {
 }
 
 const GESTURE_TEXT: Record<string, string> = {
-  Thumb_Up: "zeigt einen Daumen nach oben",
-  Thumb_Down: "zeigt einen Daumen nach unten",
-  Open_Palm: "hebt die offene Hand",
-  Closed_Fist: "ballt eine Faust",
-  Victory: "zeigt das Victory-Zeichen",
-  Pointing_Up: "zeigt mit dem Finger nach oben",
-  ILoveYou: "zeigt das I-love-you-Handzeichen",
+  Thumb_Up: "giving a thumbs up",
+  Thumb_Down: "giving a thumbs down",
+  Open_Palm: "raising an open hand",
+  Closed_Fist: "making a fist",
+  Victory: "showing a victory sign",
+  Pointing_Up: "pointing upwards",
+  ILoveYou: "showing the I-love-you hand sign",
 };
 
-/** One German sentence for the language model, or null if nothing notable. */
+/** One sentence for the language model, or null if nothing notable. */
 export function describeCues(cues: UserCues): string | null {
   if (!cues.present) {
-    return cues.seen ? "Kamera-Beobachtung: Niemand ist vor der Kamera zu sehen." : null;
+    return cues.seen ? "Camera observation: Nobody is visible in front of the camera." : null;
   }
   const parts: string[] = [];
-  if (cues.smiling) parts.push("lächelt");
-  if (cues.frowning) parts.push("runzelt die Stirn");
-  if (cues.surprised) parts.push("wirkt überrascht");
+  if (cues.smiling) parts.push("smiling");
+  if (cues.frowning) parts.push("frowning");
+  if (cues.surprised) parts.push("looking surprised");
   const gestureText = cues.gesture ? GESTURE_TEXT[cues.gesture] : undefined;
   if (gestureText) parts.push(gestureText);
   if (parts.length === 0) return null;
-  return `Kamera-Beobachtung: Der Nutzer ${parts.join(" und ")}.`;
+  return `Camera observation: The user is ${parts.join(" and ")}.`;
 }

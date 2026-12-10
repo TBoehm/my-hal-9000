@@ -6,7 +6,7 @@ export class BrowserSynthesizer implements SpeechSynthesizer {
   constructor(private readonly settings: () => Settings) {}
 
   async prepare(text: string): Promise<PreparedSpeech> {
-    if (!("speechSynthesis" in window)) throw new Error("Keine Sprachausgabe im Browser verfügbar.");
+    if (!("speechSynthesis" in window)) throw new Error("This browser has no built-in speech synthesis.");
     const s = this.settings();
     return {
       play: (signal) =>

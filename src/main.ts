@@ -52,10 +52,10 @@ const videoEl = $<HTMLVideoElement>("#camera");
 const transcript = new TranscriptView($<HTMLOListElement>("#transcript-list"));
 
 const STATUS: Record<HalState, string> = {
-  off: "Berühre das Auge, um HAL zu aktivieren.",
-  listening: "Ich höre zu",
-  thinking: "Verarbeite",
-  speaking: "HAL spricht · Berühren zum Unterbrechen",
+  off: "Touch the eye to activate HAL.",
+  listening: "Listening",
+  thinking: "Processing",
+  speaking: "HAL is speaking · touch to interrupt",
 };
 
 let toastTimer: number | undefined;
@@ -77,12 +77,12 @@ const controller = new HalController({
       document.body.dataset.state = state;
       statusEl.textContent = STATUS[state];
       if (state !== "listening") interimEl.textContent = "";
-      $("#eye").setAttribute("aria-label", state === "off" ? "HAL einschalten" : "HAL unterbrechen");
+      $("#eye").setAttribute("aria-label", state === "off" ? "Switch HAL on" : "Interrupt HAL");
     },
     onInterim: (text) => (interimEl.textContent = text),
     onTranscript(role, text) {
       transcript.add(role, text, settings.userName);
-      interimEl.textContent = role === "user" ? `„${text}“` : "";
+      interimEl.textContent = role === "user" ? `“${text}”` : "";
     },
     onError: toast,
   },
@@ -143,7 +143,7 @@ applyAudioSettings();
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
-    dialog.open(settings, `Bitte noch eintragen: ${missing.join(", ")}.`);
+    dialog.open(settings, `Still missing: ${missing.join(", ")}.`);
     return;
   }
   try {
@@ -151,7 +151,7 @@ async function powerOn(): Promise<void> {
     applyAudioSettings();
     await audio.microphone();
   } catch {
-    toast("Ohne Mikrofon kann ich dich nicht hören. Bitte den Zugriff erlauben.");
+    toast("I cannot hear you without a microphone. Please allow access.");
     return;
   }
   eye.boot();
@@ -182,14 +182,14 @@ async function toggleCamera(force?: boolean): Promise<void> {
   }
   try {
     videoEl.hidden = false;
-    cueEl.textContent = "Kamera startet …";
+    cueEl.textContent = "Starting camera …";
     await camera.start(videoEl);
     btn.setAttribute("aria-pressed", "true");
     cueEl.textContent = "";
     camera.analysis.catch((e: unknown) =>
       toast(
-        `Mimik- und Gestenerkennung nicht verfügbar: ${
-          e instanceof Error ? e.message : "Modelle konnten nicht geladen werden (Netzwerk/Firewall?)"
+        `Expression and gesture recognition unavailable: ${
+          e instanceof Error ? e.message : "models could not be loaded (network/firewall?)"
         }`,
       ),
     );
@@ -197,12 +197,12 @@ async function toggleCamera(force?: boolean): Promise<void> {
     camera.stop();
     videoEl.hidden = true;
     cueEl.textContent = "";
-    toast(`Kamera nicht verfügbar: ${e instanceof Error ? e.message : String(e)}`);
+    toast(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
 const GESTURE_LABEL: Record<string, string> = {
-  Open_Palm: "✋ Stopp",
+  Open_Palm: "✋ Stop",
   Thumb_Up: "👍",
   Thumb_Down: "👎",
   Victory: "✌",
@@ -248,7 +248,7 @@ $("#btn-settings").addEventListener("click", () => dialog.open(settings));
 $("#btn-reset").addEventListener("click", () => {
   controller.resetConversation();
   transcript.clear();
-  toast("Gespräch zurückgesetzt.");
+  toast("Conversation reset.");
 });
 $("#btn-transcript").addEventListener("click", (e) => {
   const panel = $("#transcript");
@@ -264,5 +264,5 @@ document.addEventListener("keydown", (e) => {
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => undefined;
 
 if (missingRequirements(settings).length > 0) {
-  statusEl.textContent = "Erst konfigurieren: ⚙ unten rechts.";
+  statusEl.textContent = "Configure me first: ⚙ below.";
 }

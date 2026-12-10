@@ -2,7 +2,7 @@
 export const STT_PROVIDERS = ["browser", "openai", "groq"] as const;
 export const TTS_PROVIDERS = ["openai", "elevenlabs", "browser"] as const;
 export const EFFORTS = ["low", "medium", "high"] as const;
-export const LANGUAGES = ["de-DE", "en-US"] as const;
+export const LANGUAGES = ["en-US", "de-DE"] as const;
 
 export type SttProvider = (typeof STT_PROVIDERS)[number];
 export type TtsProvider = (typeof TTS_PROVIDERS)[number];
@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   effort: "low",
   fastMode: false,
   userName: "Dave",
-  language: "de-DE",
+  language: "en-US",
   customInstructions: "",
   mcpServers: [],
   sttProvider: "browser",
@@ -200,15 +200,15 @@ export function normalizeSettings(input: unknown): Settings {
 /** Human readable list of what is still missing before HAL can run. */
 export function missingRequirements(s: Settings): string[] {
   const missing: string[] = [];
-  if (!s.anthropicKey) missing.push("Anthropic API-Key");
-  if (s.sttProvider === "openai" && !s.openaiKey) missing.push("OpenAI API-Key");
-  if (s.sttProvider === "groq" && !s.groqKey) missing.push("Groq API-Key");
-  if (s.ttsProvider === "openai" && !s.openaiKey && !missing.includes("OpenAI API-Key")) {
-    missing.push("OpenAI API-Key");
+  if (!s.anthropicKey) missing.push("Anthropic API key");
+  if (s.sttProvider === "openai" && !s.openaiKey) missing.push("OpenAI API key");
+  if (s.sttProvider === "groq" && !s.groqKey) missing.push("Groq API key");
+  if (s.ttsProvider === "openai" && !s.openaiKey && !missing.includes("OpenAI API key")) {
+    missing.push("OpenAI API key");
   }
   if (s.ttsProvider === "elevenlabs") {
-    if (!s.elevenLabsKey) missing.push("ElevenLabs API-Key");
-    if (!s.elevenLabsVoiceId) missing.push("ElevenLabs Voice-ID");
+    if (!s.elevenLabsKey) missing.push("ElevenLabs API key");
+    if (!s.elevenLabsVoiceId) missing.push("ElevenLabs voice ID");
   }
   return missing;
 }

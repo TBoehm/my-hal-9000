@@ -16,7 +16,7 @@ export class HttpSynthesizer implements SpeechSynthesizer {
   async prepare(text: string, signal: AbortSignal): Promise<PreparedSpeech> {
     const { url, init } = this.buildRequest(this.settings(), text);
     const res = await fetch(url, { ...init, signal });
-    if (!res.ok) throw new Error(`${this.label}-Sprachausgabe fehlgeschlagen (${res.status}): ${await safeText(res)}`);
+    if (!res.ok) throw new Error(`${this.label} speech synthesis failed (${res.status}): ${await safeText(res)}`);
     const buffer = await this.audio.decode(await res.arrayBuffer());
     return { play: (s) => this.audio.play(buffer, s) };
   }

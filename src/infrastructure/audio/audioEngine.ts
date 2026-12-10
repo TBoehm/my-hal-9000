@@ -18,7 +18,7 @@ export class AudioEngine {
   pitch = 0.94;
 
   get context(): AudioContext {
-    if (!this.ctx) throw new Error("Audio nicht initialisiert");
+    if (!this.ctx) throw new Error("Audio not initialised");
     return this.ctx;
   }
 

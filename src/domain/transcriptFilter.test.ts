@@ -13,6 +13,9 @@ describe("cleanTranscript", () => {
     "...",
     "",
     "Musik",
+    "you",
+    "Bye.",
+    "Thank you.",
   ])("drops known Whisper hallucination %j", (text) => {
     expect(cleanTranscript(text)).toBeNull();
   });
