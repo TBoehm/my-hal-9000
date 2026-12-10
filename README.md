@@ -20,6 +20,7 @@ anbinden, und mit der **Kamera** reagiert HAL auf Mimik und Gesten.
   HAL-Klangfilter (Bordcomputer-EQ, Raumhall, leicht tiefere Tonhöhe). Alternativ ElevenLabs (eigene
   Stimme) oder kostenlose Browser-Stimme.
 - 👁️ **Kamera (optional)**: Gesichts- und Gestenerkennung lokal im Browser (MediaPipe)
+  - deine Umgebung **spiegelt sich dezent und gewölbt in HALs Linse** wie im Film (Stärke einstellbar)
   - HALs Auge **folgt deinem Gesicht**
   - lächelst du, glüht das Auge wärmer; Gesten lassen es kurz aufblitzen
   - ✋ **offene Hand unterbricht HAL**

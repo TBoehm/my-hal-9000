@@ -18,6 +18,7 @@ import { RoutingSynthesizer } from "./infrastructure/tts/routingSynthesizer";
 import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/tts/speechRequests";
 import { requireElement } from "./ui/dom";
 import { EyeView } from "./ui/eyeView";
+import { LensReflection } from "./ui/lensReflection";
 import { SettingsDialog } from "./ui/settingsDialog";
 import { TranscriptView } from "./ui/transcriptView";
 
@@ -93,6 +94,12 @@ const eye = new EyeView(document.documentElement, $("#eye"), () => ({
   cues: camera.running ? camera.cues : null,
 }));
 eye.start();
+
+new LensReflection(
+  $<HTMLCanvasElement>(".eye__reflection"),
+  () => (camera.running ? videoEl : null),
+  () => settings.lensReflection,
+).start();
 
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
@@ -179,6 +186,13 @@ async function toggleCamera(force?: boolean): Promise<void> {
     await camera.start(videoEl);
     btn.setAttribute("aria-pressed", "true");
     cueEl.textContent = "";
+    camera.analysis.catch((e: unknown) =>
+      toast(
+        `Mimik- und Gestenerkennung nicht verfügbar: ${
+          e instanceof Error ? e.message : "Modelle konnten nicht geladen werden (Netzwerk/Firewall?)"
+        }`,
+      ),
+    );
   } catch (e) {
     camera.stop();
     videoEl.hidden = true;

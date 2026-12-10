@@ -49,6 +49,8 @@ export interface Settings {
   cameraEnabled: boolean;
   sendSnapshots: boolean;
   gestureInterrupt: boolean;
+  /** Opacity of the camera reflection on HAL's lens (0 = off). */
+  lensReflection: number;
   // Storage
   persistKeys: boolean;
 }
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraEnabled: false,
   sendSnapshots: false,
   gestureInterrupt: true,
+  lensReflection: 0.18,
   persistKeys: true,
 };
 
@@ -189,6 +192,7 @@ export function normalizeSettings(input: unknown): Settings {
     cameraEnabled: bool(raw, "cameraEnabled", d.cameraEnabled),
     sendSnapshots: bool(raw, "sendSnapshots", d.sendSnapshots),
     gestureInterrupt: bool(raw, "gestureInterrupt", d.gestureInterrupt),
+    lensReflection: num(raw, "lensReflection", d.lensReflection, 0, 0.5),
     persistKeys: bool(raw, "persistKeys", d.persistKeys),
   };
 }

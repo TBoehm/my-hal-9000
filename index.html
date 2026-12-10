@@ -16,6 +16,7 @@
         <button id="eye" class="eye" type="button" aria-label="HAL einschalten">
           <span class="eye__rim"></span>
           <span class="eye__glass">
+            <canvas class="eye__reflection" aria-hidden="true"></canvas>
             <span class="eye__glow"></span>
             <span class="eye__iris"></span>
             <span class="eye__core"></span>
@@ -166,6 +167,9 @@
           <legend>Augen · Kamera</legend>
           <label class="check"><input data-setting="cameraEnabled" type="checkbox" /> Kamera beim Einschalten aktivieren</label>
           <label class="check"><input data-setting="gestureInterrupt" type="checkbox" /> Offene Hand ✋ unterbricht HAL</label>
+          <label>Spiegelung des Kamerabilds in der Linse: <output data-for="lensReflection"></output>
+            <input data-setting="lensReflection" type="range" min="0" max="0.5" step="0.02" />
+          </label>
           <label class="check"><input data-setting="sendSnapshots" type="checkbox" /> Bei jeder Frage ein Kamerabild an Claude senden (HAL „sieht“ dich)</label>
           <p class="note">Mimik und Gesten werden lokal im Browser erkannt (MediaPipe). Ohne die letzte Option gehen nur kurze Textbeschreibungen wie „lächelt“ an Claude.</p>
         </fieldset>

@@ -43,6 +43,10 @@ export class CameraObserver implements Observer {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Starts the camera stream. Resolves as soon as the picture is live; face
+   * and gesture analysis load in the background (see `analysis`).
+   */
   async start(preview: HTMLVideoElement): Promise<void> {
     if (this.running) return;
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -54,7 +58,13 @@ export class CameraObserver implements Observer {
     preview.muted = true;
     preview.playsInline = true;
     await preview.play();
+    this.analysis = this.startAnalysis();
+  }
 
+  /** Settles when expression/gesture analysis is running (or failed to load). */
+  analysis: Promise<void> = Promise.resolve();
+
+  private async startAnalysis(): Promise<void> {
     if (!this.face) {
       const vision = await import("@mediapipe/tasks-vision");
       const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
@@ -72,6 +82,7 @@ export class CameraObserver implements Observer {
         }),
       ]);
     }
+    if (!this.running) return;
     this.tracker = new CueTracker();
     this.timer = window.setInterval(() => this.analyse(), ANALYSIS_INTERVAL_MS);
   }

@@ -21,9 +21,15 @@ describe("normalizeSettings", () => {
   });
 
   it("clamps numeric values", () => {
-    const s = normalizeSettings({ silenceMs: 5, pitch: 9 });
+    const s = normalizeSettings({ silenceMs: 5, pitch: 9, lensReflection: 3 });
     expect(s.silenceMs).toBe(300);
     expect(s.pitch).toBe(1);
+    expect(s.lensReflection).toBe(0.5);
+  });
+
+  it("enables a subtle lens reflection by default", () => {
+    expect(DEFAULT_SETTINGS.lensReflection).toBeGreaterThan(0);
+    expect(DEFAULT_SETTINGS.lensReflection).toBeLessThanOrEqual(0.25);
   });
 
   it("sanitises MCP servers", () => {
