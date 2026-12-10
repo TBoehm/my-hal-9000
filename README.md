@@ -2,6 +2,8 @@
 
 > „Guten Abend, Dave. Alle meine Schaltkreise funktionieren einwandfrei.“
 
+<img src="docs/screenshot.png" alt="HAL 9000 Oberfläche" width="260" />
+
 Eine statische Web-App (GitHub Pages), mit der du dich **nur per Stimme** mit HAL 9000 unterhältst.
 Das Gehirn ist Claude (Anthropic API), die Ohren sind Browser-Spracherkennung oder Whisper, die
 Stimme kommt von OpenAI, ElevenLabs oder dem Browser. Über **MCP-Server** lässt sich HAL an Werkzeuge
