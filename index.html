@@ -11,28 +11,28 @@
   </head>
   <body data-state="off">
     <main class="stage">
-      <section class="panel" aria-label="HAL 9000">
-        <header class="nameplate" aria-hidden="true"><span class="hal">HAL</span><span class="num">9000</span></header>
-        <button id="eye" class="eye" type="button" aria-label="Switch HAL on">
-          <span class="eye__rim"></span>
-          <span class="eye__glass">
-            <canvas class="eye__reflection" aria-hidden="true"></canvas>
-            <span class="eye__glow"></span>
-            <span class="eye__iris"></span>
-            <span class="eye__core"></span>
-            <span class="eye__scan"></span>
-          </span>
-          <span class="eye__sheen"></span>
-        </button>
-        <div class="grille" aria-hidden="true"></div>
-      </section>
+      <header class="nameplate" aria-hidden="true"><span class="hal">HAL</span><span class="num">9000</span></header>
+      <button id="eye" class="eye" type="button" aria-label="Switch HAL on">
+        <span class="eye__rim"></span>
+        <span class="eye__glass">
+          <canvas class="eye__reflection" aria-hidden="true"></canvas>
+          <span class="eye__glow"></span>
+          <span class="eye__rings"></span>
+          <span class="eye__iris"></span>
+          <span class="eye__aperture"></span>
+          <span class="eye__pupil"></span>
+          <span class="eye__scan"></span>
+        </span>
+        <span class="eye__sheen"></span>
+      </button>
 
       <p id="status" class="status" role="status" aria-live="polite">Touch the eye to activate HAL.</p>
       <p id="interim" class="interim" aria-live="polite"></p>
+      <p id="cue" class="cue" aria-live="polite"></p>
     </main>
 
-    <video id="camera" class="camera" playsinline muted hidden></video>
-    <p id="cue" class="cue" aria-live="polite"></p>
+    <!-- Camera source for face analysis and the lens reflection; never shown directly. -->
+    <video id="camera" class="camera-source" playsinline muted aria-hidden="true"></video>
 
     <nav class="toolbar" aria-label="Controls">
       <button id="btn-power" type="button" title="On/off (space bar)">⏻</button>

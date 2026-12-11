@@ -162,7 +162,6 @@ async function powerOn(): Promise<void> {
 function powerOff(): void {
   controller.stop();
   camera.stop();
-  videoEl.hidden = true;
   $("#btn-camera").setAttribute("aria-pressed", "false");
 }
 
@@ -176,12 +175,10 @@ async function toggleCamera(force?: boolean): Promise<void> {
   const btn = $("#btn-camera");
   if (!on) {
     camera.stop();
-    videoEl.hidden = true;
     btn.setAttribute("aria-pressed", "false");
     return;
   }
   try {
-    videoEl.hidden = false;
     cueEl.textContent = "Starting camera …";
     await camera.start(videoEl);
     btn.setAttribute("aria-pressed", "true");
@@ -195,7 +192,6 @@ async function toggleCamera(force?: boolean): Promise<void> {
     );
   } catch (e) {
     camera.stop();
-    videoEl.hidden = true;
     cueEl.textContent = "";
     toast(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}`);
   }
