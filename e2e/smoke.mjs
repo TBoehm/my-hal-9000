@@ -13,7 +13,8 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json",
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 const server = createServer(async (req, res) => {
   const path = join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   try {
@@ -122,6 +123,15 @@ await page.click("#btn-transcript");
 await page.waitForTimeout(400);
 await page.screenshot({ path: process.env.SHOT_ON ?? "/tmp/hal-on.png" });
 
+// Installability: manifest with icons, and a service worker controlling the app.
+const pwa = await page.evaluate(async () => {
+  const link = document.querySelector('link[rel="manifest"]');
+  const manifest = link ? await (await fetch(link.href)).json() : null;
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 5000))]);
+  return { manifest, swActive: Boolean(reg?.active) };
+});
+const iconSizes = (pwa.manifest?.icons ?? []).map((i) => i.sizes);
+
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
@@ -133,6 +143,8 @@ const checks = {
   "MCP server wired": req?.body.mcp_servers?.[0]?.name === "notes" && req?.body.tools?.[0]?.type === "mcp_toolset",
   "model + effort": req?.body.model === "claude-opus-5-5" && req?.body.output_config?.effort === "low",
   "streaming": req?.body.stream === true,
+  "installable manifest": pwa.manifest?.display === "standalone" && iconSizes.includes("192x192") && iconSizes.includes("512x512"),
+  "service worker active": pwa.swActive,
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));

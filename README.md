@@ -41,6 +41,14 @@ with the **camera** HAL reacts to your facial expressions and gestures.
    **Test voice**.
 4. Tap the red eye and start talking.
 
+### Install as an app
+
+HAL is a Progressive Web App. In Chrome or Edge, click the **Install** icon in the address bar
+(or ⋮ → *Cast, save and share* → *Install page as app*). On Android choose *Add to home screen*;
+on iOS Safari use *Share* → *Add to Home Screen*. HAL then opens in its own window without browser
+chrome. The app shell is cached for offline start, but conversations still need the network, and
+API requests and keys are never cached.
+
 ### Recommended combinations
 
 | Goal | Ears (STT) | Voice (TTS) | Keys |

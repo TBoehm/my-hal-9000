@@ -8,6 +8,7 @@ import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
 import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
 import { WebSpeechRecognizer } from "./infrastructure/stt/webSpeechRecognizer";
@@ -23,6 +24,8 @@ import { SettingsDialog } from "./ui/settingsDialog";
 import { TranscriptView } from "./ui/transcriptView";
 
 const $ = <T extends HTMLElement>(sel: string) => requireElement<T>(sel);
+
+registerServiceWorker();
 
 // ---------- state & adapters ----------
 const store = new SettingsStore(localStorage, sessionStorage);
@@ -162,7 +165,6 @@ async function powerOn(): Promise<void> {
 function powerOff(): void {
   controller.stop();
   camera.stop();
-  videoEl.hidden = true;
   $("#btn-camera").setAttribute("aria-pressed", "false");
 }
 
@@ -176,12 +178,10 @@ async function toggleCamera(force?: boolean): Promise<void> {
   const btn = $("#btn-camera");
   if (!on) {
     camera.stop();
-    videoEl.hidden = true;
     btn.setAttribute("aria-pressed", "false");
     return;
   }
   try {
-    videoEl.hidden = false;
     cueEl.textContent = "Starting camera …";
     await camera.start(videoEl);
     btn.setAttribute("aria-pressed", "true");
@@ -195,7 +195,6 @@ async function toggleCamera(force?: boolean): Promise<void> {
     );
   } catch (e) {
     camera.stop();
-    videoEl.hidden = true;
     cueEl.textContent = "";
     toast(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}`);
   }

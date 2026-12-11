@@ -6,33 +6,37 @@
     <meta name="theme-color" content="#000000" />
     <meta name="description" content="HAL 9000 – a voice assistant in your browser, powered by Claude." />
     <title>HAL 9000</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23111' stroke='%23999' stroke-width='6'/%3E%3Ccircle cx='50' cy='50' r='26' fill='%23d00'/%3E%3Ccircle cx='50' cy='50' r='7' fill='%23fd6'/%3E%3C/svg%3E" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAL 9000" />
     <link rel="stylesheet" href="./src/ui/styles.css" />
   </head>
   <body data-state="off">
     <main class="stage">
-      <section class="panel" aria-label="HAL 9000">
-        <header class="nameplate" aria-hidden="true"><span class="hal">HAL</span><span class="num">9000</span></header>
-        <button id="eye" class="eye" type="button" aria-label="Switch HAL on">
-          <span class="eye__rim"></span>
-          <span class="eye__glass">
-            <canvas class="eye__reflection" aria-hidden="true"></canvas>
-            <span class="eye__glow"></span>
-            <span class="eye__iris"></span>
-            <span class="eye__core"></span>
-            <span class="eye__scan"></span>
-          </span>
-          <span class="eye__sheen"></span>
-        </button>
-        <div class="grille" aria-hidden="true"></div>
-      </section>
+      <header class="nameplate" aria-hidden="true"><span class="hal">HAL</span><span class="num">9000</span></header>
+      <button id="eye" class="eye" type="button" aria-label="Switch HAL on">
+        <span class="eye__rim"></span>
+        <span class="eye__glass">
+          <canvas class="eye__reflection" aria-hidden="true"></canvas>
+          <span class="eye__glow"></span>
+          <span class="eye__rings"></span>
+          <span class="eye__iris"></span>
+          <span class="eye__aperture"></span>
+          <span class="eye__pupil"></span>
+          <span class="eye__scan"></span>
+        </span>
+        <span class="eye__sheen"></span>
+      </button>
 
       <p id="status" class="status" role="status" aria-live="polite">Touch the eye to activate HAL.</p>
       <p id="interim" class="interim" aria-live="polite"></p>
+      <p id="cue" class="cue" aria-live="polite"></p>
     </main>
 
-    <video id="camera" class="camera" playsinline muted hidden></video>
-    <p id="cue" class="cue" aria-live="polite"></p>
+    <!-- Camera source for face analysis and the lens reflection; never shown directly. -->
+    <video id="camera" class="camera-source" playsinline muted aria-hidden="true"></video>
 
     <nav class="toolbar" aria-label="Controls">
       <button id="btn-power" type="button" title="On/off (space bar)">⏻</button>
