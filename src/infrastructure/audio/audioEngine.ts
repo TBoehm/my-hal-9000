@@ -90,6 +90,14 @@ export class AudioEngine {
     return this.micStream;
   }
 
+  /** Stops the microphone so the browser's recording indicator goes off too. */
+  releaseMicrophone(): void {
+    this.micStream?.getTracks().forEach((t) => t.stop());
+    this.micStream = null;
+    this.micAnalyser?.disconnect();
+    this.micAnalyser = null;
+  }
+
   micLevel(): number {
     if (!this.micAnalyser) return 0;
     this.micAnalyser.getFloatTimeDomainData(this.buf);

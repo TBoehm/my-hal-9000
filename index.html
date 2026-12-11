@@ -30,6 +30,9 @@
         <span class="eye__sheen"></span>
       </button>
 
+      <div id="mic-meter" class="meter" hidden aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
       <p id="status" class="status" role="status" aria-live="polite">Touch the eye to activate HAL.</p>
       <p id="interim" class="interim" aria-live="polite"></p>
       <p id="cue" class="cue" aria-live="polite"></p>
@@ -38,9 +41,23 @@
     <!-- Camera source for face analysis and the lens reflection; never shown directly. -->
     <video id="camera" class="camera-source" playsinline muted aria-hidden="true"></video>
 
+    <div id="live" class="live" role="status" aria-label="Currently recording" hidden>
+      <span class="live__dot" aria-hidden="true"></span>
+      <span class="live__text">Live</span>
+      <span data-live="mic" hidden>Mic</span>
+      <span data-live="camera" hidden>Camera</span>
+    </div>
+
     <nav class="toolbar" aria-label="Controls">
-      <button id="btn-power" type="button" title="On/off (space bar)">⏻</button>
-      <button id="btn-camera" type="button" title="Camera on/off" aria-pressed="false">◉</button>
+      <button id="btn-mic" class="device" type="button" title="Microphone: HAL listens while it is on (space bar)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /><path class="slash" d="M4 4l16 16" /></svg>
+        <span class="label">Mic off</span>
+      </button>
+      <button id="btn-camera" class="device" type="button" title="Camera: HAL sees your expressions and gestures while it is on" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2" /><path d="M15.5 10.5l6-3.5v10l-6-3.5" /><path class="slash" d="M4 4l16 16" /></svg>
+        <span class="label">Camera off</span>
+      </button>
+      <span class="toolbar__divider" aria-hidden="true"></span>
       <button id="btn-transcript" type="button" title="Conversation log" aria-pressed="false">☰</button>
       <button id="btn-reset" type="button" title="Reset conversation">↺</button>
       <button id="btn-settings" type="button" title="Settings">⚙</button>
@@ -52,6 +69,28 @@
     </aside>
 
     <div id="toast" class="toast" role="alert" hidden></div>
+
+    <dialog id="permissions" class="permissions" aria-labelledby="permissions-title">
+      <form method="dialog">
+        <section data-variant="ask">
+          <h2 id="permissions-title">HAL needs to hear you</h2>
+          <p>HAL is voice-only. Your <strong>microphone</strong> is on while HAL is active, and a red <span class="live-sample">● Live</span> badge shows whenever you are being recorded.</p>
+          <p>The <strong>camera</strong> is optional. It lets HAL react to your expressions and gestures; the video is analysed in your browser.</p>
+          <p class="note">Your browser will ask next. You can switch the mic and camera on and off at any time with the buttons at the bottom.</p>
+        </section>
+        <section data-variant="blocked">
+          <h2>Microphone blocked</h2>
+          <p>Your browser is blocking the microphone for this page, so HAL cannot hear you.</p>
+          <p class="note">Click the camera/lock icon in the address bar, allow the microphone, then try again.</p>
+        </section>
+        <footer>
+          <button value="cancel" class="secondary" formnovalidate>Not now</button>
+          <button value="mic" class="secondary" data-variant="ask">Mic only</button>
+          <button value="mic+camera" data-variant="ask" autofocus>Allow mic and camera</button>
+          <button value="retry" data-variant="blocked">Try again</button>
+        </footer>
+      </form>
+    </dialog>
 
     <dialog id="settings" class="settings">
       <form method="dialog" id="settings-form">

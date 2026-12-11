@@ -32,6 +32,9 @@ with the **camera** HAL reacts to your facial expressions and gestures.
 - 🧰 **MCP tools** via the Claude API's MCP connector (remote servers over HTTPS)
 - 🔀 **OpenRouter** as an alternative brain: one key, hundreds of models (GPT, Gemini, Claude, …)
 - ✋ **Interrupting**: tap the eye, press the space bar, show an open hand or (experimental) just talk
+- 🎙 **Clear recording state**: separate *Mic* and *Camera* buttons that spell out on/off, a red
+  **● Live** badge whenever you are being recorded, and a live level meter that reacts as you speak.
+  On the first start HAL explains mic and camera access before the browser asks.
 - 🔐 Keys stay in your browser and are only sent directly to the respective provider
 
 ## Quick start (users)
