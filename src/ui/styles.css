@@ -236,32 +236,6 @@ body[data-state="thinking"] .eye__scan {
   }
 }
 
-.eye__lid {
-  /* robot shutters that give HAL cartoon-like expressions */
-  position: absolute;
-  left: -15%;
-  width: 130%;
-  height: 100%;
-  background: linear-gradient(#020000, #0b0101);
-  pointer-events: none;
-}
-
-.eye__lid--top {
-  top: -100%;
-  border-radius: 0 0 50% 50% / 0 0 12% 12%;
-  box-shadow: 0 2px 10px rgba(255, 40, 20, calc(var(--glow, 0) * 0.45));
-  transform-origin: 50% 100%;
-  transform: translateY(calc(var(--lid-top, 0) * 100%)) rotate(var(--lid-tilt, 0deg));
-}
-
-.eye__lid--bottom {
-  /* curved upper edge: when it rises, the light forms a happy arc */
-  top: 100%;
-  border-radius: 50% 50% 0 0 / 38% 38% 0 0;
-  box-shadow: 0 -2px 10px rgba(255, 40, 20, calc(var(--glow, 0) * 0.45));
-  transform: translateY(calc(var(--lid-bottom, 0) * -100%));
-}
-
 .eye__sheen {
   /* the classic curved glass highlight */
   position: absolute;

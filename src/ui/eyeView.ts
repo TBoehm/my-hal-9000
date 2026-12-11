@@ -1,7 +1,6 @@
 import type { HalState } from "../application/halController";
 import type { UserCues } from "../domain/userCues";
 import {
-  blinkCurve,
   decayFlash,
   EYE_REACTION,
   gazeOffset,
@@ -22,12 +21,7 @@ export class EyeView {
   private readonly gazeX = new Spring(0);
   private readonly gazeY = new Spring(0);
   private readonly pupil = new Spring(0.2);
-  private readonly lidTop = new Spring(EYE_REACTION.sleepyLidTop);
-  private readonly lidBottom = new Spring(EYE_REACTION.sleepyLidBottom);
-  private readonly tilt = new Spring(0);
   private readonly stretch = new Spring(0);
-  private blinkStart = -Infinity;
-  private nextBlink = 0;
   private readonly focus = new LensFocus();
   private lastState: HalState = "off";
   private lastPresent = false;
@@ -82,25 +76,13 @@ export class EyeView {
     this.warm += (warmTarget - this.warm) * EYE_REACTION.warmFollow;
 
     const radius = this.eye.clientWidth * EYE_REACTION.gazeRange;
+    const expression = targetExpression(state, cues);
     const target = cues?.present ? gazeOffset(cues.gaze, radius) : { x: 0, y: 0 };
+    target.y += expression.lift * radius;
     if (Math.hypot(target.x - this.gazeX.value, target.y - this.gazeY.value) > radius * 0.6) this.focus.refocus(0.3);
     this.gazeX.step(target.x, dt);
     this.gazeY.step(target.y, dt);
-
-    // Robot shutters: expression plus an occasional blink while awake.
-    const expression = targetExpression(state, cues);
-    if (state !== "off" && t >= this.nextBlink) {
-      this.blinkStart = t;
-      const [min, max] = EYE_REACTION.blinkEveryMs;
-      this.nextBlink = t + min + Math.random() * (max - min);
-    }
-    const blink = state === "off" ? 0 : blinkCurve(t - this.blinkStart);
-    this.lidTop.step(expression.lidTop, dt);
-    this.lidBottom.step(expression.lidBottom, dt);
-    this.tilt.step(expression.tilt, dt);
     this.stretch.step(expression.stretch, dt);
-    const lidTop = Math.max(this.lidTop.value, blink * 0.52);
-    const lidBottom = Math.max(this.lidBottom.value, blink * 0.5);
     const stretch = Math.max(-0.4, Math.min(0.6, this.stretch.value));
 
     const s = this.root.style;
@@ -111,9 +93,6 @@ export class EyeView {
     s.setProperty("--focus", this.focus.value.toFixed(3));
     s.setProperty("--gx", `${this.gazeX.value.toFixed(1)}px`);
     s.setProperty("--gy", `${this.gazeY.value.toFixed(1)}px`);
-    s.setProperty("--lid-top", Math.max(0, lidTop).toFixed(3));
-    s.setProperty("--lid-bottom", Math.max(0, lidBottom).toFixed(3));
-    s.setProperty("--lid-tilt", `${this.tilt.value.toFixed(1)}deg`);
     // Squash & stretch keeps the volume: taller means narrower.
     s.setProperty("--sy", (1 + stretch).toFixed(3));
     s.setProperty("--sx", (1 / (1 + stretch)).toFixed(3));

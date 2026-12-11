@@ -8,7 +8,6 @@ import {
   decayFlash,
   Spring,
   targetExpression,
-  blinkCurve,
 } from "./eyeDynamics";
 
 describe("targetGlow", () => {
@@ -169,42 +168,26 @@ describe("Spring", () => {
 describe("targetExpression", () => {
   const base = { present: true, seen: true, smiling: false, frowning: false, surprised: false, gesture: null, gaze: { x: 0.5, y: 0.5 } };
 
-  it("keeps the shutters open for a neutral face", () => {
-    const e = targetExpression("listening", base);
-    expect(e.lidTop).toBeLessThan(0.1);
-    expect(e.lidBottom).toBeLessThan(0.1);
-    expect(e.stretch).toBe(0);
+  it("is relaxed for a neutral face", () => {
+    expect(targetExpression("listening", base)).toEqual({ stretch: 0, lift: 0 });
   });
 
-  it("smiles back with a raised lower shutter (happy robot eye)", () => {
+  it("hops up and squashes happily when the user smiles", () => {
     const e = targetExpression("listening", { ...base, smiling: true });
-    expect(e.lidBottom).toBeGreaterThanOrEqual(0.25);
-    expect(e.lidTop).toBeLessThan(0.1);
+    expect(e.lift).toBeLessThan(-0.1);
+    expect(e.stretch).toBeLessThan(0);
   });
 
-  it("looks sceptical at a frown with a lowered, slanted upper shutter", () => {
-    const e = targetExpression("listening", { ...base, frowning: true });
-    expect(e.lidTop).toBeGreaterThanOrEqual(0.25);
-    expect(Math.abs(e.tilt)).toBeGreaterThan(5);
+  it("flattens into a sceptical slit at a frown", () => {
+    expect(targetExpression("listening", { ...base, frowning: true }).stretch).toBeLessThanOrEqual(-0.2);
   });
 
-  it("stretches wide open when the user is surprised", () => {
-    const e = targetExpression("listening", { ...base, surprised: true });
-    expect(e.stretch).toBeGreaterThan(0.1);
-    expect(e.lidTop).toBe(0);
-    expect(e.lidBottom).toBe(0);
+  it("stretches tall when the user is surprised", () => {
+    expect(targetExpression("listening", { ...base, surprised: true }).stretch).toBeGreaterThan(0.1);
   });
 
-  it("looks sleepy when switched off", () => {
-    expect(targetExpression("off", null).lidTop).toBeGreaterThanOrEqual(0.3);
-  });
-});
-
-describe("blinkCurve", () => {
-  it("closes quickly and reopens", () => {
-    expect(blinkCurve(0)).toBe(0);
-    expect(blinkCurve(EYE_REACTION.blinkMs / 2)).toBeGreaterThan(0.9);
-    expect(blinkCurve(EYE_REACTION.blinkMs)).toBe(0);
-    expect(blinkCurve(-10)).toBe(0);
+  it("is neutral when off or nobody is there", () => {
+    expect(targetExpression("off", base)).toEqual({ stretch: 0, lift: 0 });
+    expect(targetExpression("listening", null)).toEqual({ stretch: 0, lift: 0 });
   });
 });
