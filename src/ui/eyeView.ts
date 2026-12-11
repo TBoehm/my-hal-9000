@@ -1,14 +1,33 @@
 import type { HalState } from "../application/halController";
 import type { UserCues } from "../domain/userCues";
-import { gazeOffset, LensFocus, smoothGlow, targetGlow, targetPupil, type Levels } from "./eyeDynamics";
+import {
+  blinkCurve,
+  decayFlash,
+  EYE_REACTION,
+  gazeOffset,
+  LensFocus,
+  smoothGlow,
+  Spring,
+  targetExpression,
+  targetGlow,
+  targetPupil,
+  type Levels,
+} from "./eyeDynamics";
 
 /** Drives the CSS custom properties that animate HAL's eye. */
 export class EyeView {
   private glow = 0.05;
   private warm = 0;
   private flash = 0;
-  private gaze = { x: 0, y: 0 };
-  private pupil = 0.2;
+  private readonly gazeX = new Spring(0);
+  private readonly gazeY = new Spring(0);
+  private readonly pupil = new Spring(0.2);
+  private readonly lidTop = new Spring(EYE_REACTION.sleepyLidTop);
+  private readonly lidBottom = new Spring(EYE_REACTION.sleepyLidBottom);
+  private readonly tilt = new Spring(0);
+  private readonly stretch = new Spring(0);
+  private blinkStart = -Infinity;
+  private nextBlink = 0;
   private readonly focus = new LensFocus();
   private lastState: HalState = "off";
   private lastPresent = false;
@@ -31,7 +50,8 @@ export class EyeView {
   /** Short bright pulse, e.g. when a gesture was recognised. */
   pulse(): void {
     this.flash = 1;
-    this.focus.refocus(0.35);
+    this.focus.refocus(EYE_REACTION.flashRefocus);
+    this.stretch.kick(EYE_REACTION.gestureKick);
   }
 
   boot(): void {
@@ -54,25 +74,48 @@ export class EyeView {
     this.lastPresent = present;
     this.focus.step(dt);
 
-    this.glow = smoothGlow(this.glow, targetGlow(state, levels, t));
-    this.pupil += (targetPupil(state, levels, cues, t) - this.pupil) * 0.12;
-    this.flash *= 0.9;
+    const smileGlow = state === "off" ? 0 : this.warm * EYE_REACTION.smileGlow;
+    this.glow = smoothGlow(this.glow, Math.min(1, targetGlow(state, levels, t) + smileGlow));
+    this.pupil.step(targetPupil(state, levels, cues, t), dt);
+    this.flash = decayFlash(this.flash, dt);
     const warmTarget = cues?.smiling ? 1 : 0;
-    this.warm += (warmTarget - this.warm) * 0.05;
+    this.warm += (warmTarget - this.warm) * EYE_REACTION.warmFollow;
 
-    const radius = this.eye.clientWidth * 0.06;
+    const radius = this.eye.clientWidth * EYE_REACTION.gazeRange;
     const target = cues?.present ? gazeOffset(cues.gaze, radius) : { x: 0, y: 0 };
-    if (Math.hypot(target.x - this.gaze.x, target.y - this.gaze.y) > radius * 0.6) this.focus.refocus(0.3);
-    this.gaze.x += (target.x - this.gaze.x) * 0.1;
-    this.gaze.y += (target.y - this.gaze.y) * 0.1;
+    if (Math.hypot(target.x - this.gazeX.value, target.y - this.gazeY.value) > radius * 0.6) this.focus.refocus(0.3);
+    this.gazeX.step(target.x, dt);
+    this.gazeY.step(target.y, dt);
+
+    // Robot shutters: expression plus an occasional blink while awake.
+    const expression = targetExpression(state, cues);
+    if (state !== "off" && t >= this.nextBlink) {
+      this.blinkStart = t;
+      const [min, max] = EYE_REACTION.blinkEveryMs;
+      this.nextBlink = t + min + Math.random() * (max - min);
+    }
+    const blink = state === "off" ? 0 : blinkCurve(t - this.blinkStart);
+    this.lidTop.step(expression.lidTop, dt);
+    this.lidBottom.step(expression.lidBottom, dt);
+    this.tilt.step(expression.tilt, dt);
+    this.stretch.step(expression.stretch, dt);
+    const lidTop = Math.max(this.lidTop.value, blink * 0.52);
+    const lidBottom = Math.max(this.lidBottom.value, blink * 0.5);
+    const stretch = Math.max(-0.4, Math.min(0.6, this.stretch.value));
 
     const s = this.root.style;
     s.setProperty("--glow", this.glow.toFixed(3));
     s.setProperty("--warm", this.warm.toFixed(3));
     s.setProperty("--flash", this.flash.toFixed(3));
-    s.setProperty("--pupil", this.pupil.toFixed(3));
+    s.setProperty("--pupil", Math.max(0, this.pupil.value).toFixed(3));
     s.setProperty("--focus", this.focus.value.toFixed(3));
-    s.setProperty("--gx", `${this.gaze.x.toFixed(1)}px`);
-    s.setProperty("--gy", `${this.gaze.y.toFixed(1)}px`);
+    s.setProperty("--gx", `${this.gazeX.value.toFixed(1)}px`);
+    s.setProperty("--gy", `${this.gazeY.value.toFixed(1)}px`);
+    s.setProperty("--lid-top", Math.max(0, lidTop).toFixed(3));
+    s.setProperty("--lid-bottom", Math.max(0, lidBottom).toFixed(3));
+    s.setProperty("--lid-tilt", `${this.tilt.value.toFixed(1)}deg`);
+    // Squash & stretch keeps the volume: taller means narrower.
+    s.setProperty("--sy", (1 + stretch).toFixed(3));
+    s.setProperty("--sx", (1 / (1 + stretch)).toFixed(3));
   }
 }
