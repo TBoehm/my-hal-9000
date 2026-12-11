@@ -1,4 +1,4 @@
-import { downloadStatus, HAL_VOICE, parseVoiceConfig, pcmToWav, phonemizeInput } from "./halVoiceModel";
+import { downloadStatus, espeakVoiceFor, HAL_VOICE, parseVoiceConfig, pcmToWav, phonemizeInput } from "./halVoiceModel";
 
 describe("HAL_VOICE", () => {
   it("loads the denoised HAL model from a pinned upstream commit", () => {
@@ -34,6 +34,17 @@ describe("parseVoiceConfig", () => {
   it("detects multi-speaker models", () => {
     const config = parseVoiceConfig({ audio: { sample_rate: 22050 }, espeak: { voice: "en-us" }, num_speakers: 3 });
     expect(config.multiSpeaker).toBe(true);
+  });
+});
+
+describe("espeakVoiceFor", () => {
+  it("pronounces the text in the speech language, with HAL's voice", () => {
+    expect(espeakVoiceFor("de-DE", "en-us")).toBe("de");
+    expect(espeakVoiceFor("en-US", "en-us")).toBe("en-us");
+  });
+
+  it("falls back to the model's own language", () => {
+    expect(espeakVoiceFor("xx-XX", "en-us")).toBe("en-us");
   });
 });
 

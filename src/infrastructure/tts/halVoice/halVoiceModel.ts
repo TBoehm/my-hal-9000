@@ -44,6 +44,17 @@ export function parseVoiceConfig(json: unknown): VoiceConfig {
   };
 }
 
+/** espeak-ng voices for the app's speech languages. */
+const ESPEAK_VOICES: Record<string, string> = { "en-US": "en-us", "de-DE": "de" };
+
+/**
+ * The HAL model was trained on English, but its phoneme set covers other languages:
+ * pronouncing the text in the speech language lets HAL speak German with his own voice.
+ */
+export function espeakVoiceFor(language: string, modelVoice: string): string {
+  return ESPEAK_VOICES[language] ?? modelVoice;
+}
+
 /** Command line for piper_phonemize (it prints the phoneme ids as JSON). */
 export function phonemizeInput(espeakVoice: string, text: string): string[] {
   return ["-l", espeakVoice, "--input", JSON.stringify([{ text: text.trim() }]), "--espeak_data", "/espeak-ng-data"];

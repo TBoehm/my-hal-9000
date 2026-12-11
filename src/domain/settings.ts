@@ -232,14 +232,9 @@ export function missingRequirements(s: Settings): string[] {
   return missing;
 }
 
-/** The HAL voice speaks English only; other languages fall back to the browser voice. */
-export function effectiveTtsProvider(s: Settings): TtsProvider {
-  return s.ttsProvider === "hal" && s.language !== "en-US" ? "browser" : s.ttsProvider;
-}
-
 /** Pitch shift for playback: the HAL voice already is HAL, so it plays unchanged. */
 export function effectivePitch(s: Settings): number {
-  return effectiveTtsProvider(s) === "hal" ? 1 : s.pitch;
+  return s.ttsProvider === "hal" ? 1 : s.pitch;
 }
 
 /** Keys that are secrets and may be kept out of persistent storage. */

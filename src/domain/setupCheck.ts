@@ -59,10 +59,7 @@ function voice(s: Settings, caps: Capabilities): SetupItem {
   const item = (status: SetupStatus, detail: string): SetupItem => ({ id: "voice", status, detail, suggestOpenRouter: false });
   switch (s.ttsProvider) {
     case "hal":
-      if (s.language === "en-US") return item("ready", `HAL 9000 voice (fan-made, about ${HAL_VOICE_DOWNLOAD_MB} MB download once)`);
-      return caps.speechSynthesis
-        ? item("ready", "The HAL 9000 voice speaks English only, so German uses the browser voice.")
-        : item("unsupported", `The HAL 9000 voice speaks English only, and this browser has no speech output. Use ${CHROME_OR_EDGE}.`);
+      return item("ready", `HAL 9000 voice (fan-made, about ${HAL_VOICE_DOWNLOAD_MB} MB download once)`);
     case "browser":
       return caps.speechSynthesis
         ? item("ready", "Browser voice")
