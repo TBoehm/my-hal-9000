@@ -1,4 +1,4 @@
-import type { Settings } from "../../domain/settings";
+import type { Language, Settings } from "../../domain/settings";
 import type { PreparedSpeech, SpeechSynthesizer } from "../../application/ports";
 import { estimateSpeechSeconds } from "../../domain/speechDuration";
 
@@ -6,11 +6,16 @@ const RATE = 0.88;
 
 /** Offline fallback using the operating system's voices (no key needed). */
 export class BrowserSynthesizer implements SpeechSynthesizer {
-  constructor(private readonly settings: () => Settings) {}
+  constructor(
+    private readonly settings: () => Settings,
+    /** Language of a sentence (HAL may switch language mid-conversation). */
+    private readonly languageOf: (text: string) => Language = () => settings().language,
+  ) {}
 
   async prepare(text: string): Promise<PreparedSpeech> {
     if (!("speechSynthesis" in window)) throw new Error("This browser has no built-in speech synthesis.");
     const s = this.settings();
+    const language = this.languageOf(text);
     return {
       durationSeconds: estimateSpeechSeconds(text, RATE),
       durationIsEstimate: true,
@@ -18,8 +23,8 @@ export class BrowserSynthesizer implements SpeechSynthesizer {
         new Promise<void>((resolve) => {
           if (signal.aborted) return resolve();
           const u = new SpeechSynthesisUtterance(text);
-          u.lang = s.language;
-          u.voice = pickVoice(s) ?? null;
+          u.lang = language;
+          u.voice = pickVoice(s, language) ?? null;
           u.rate = RATE;
           u.pitch = s.halFilter ? 0.75 : 1;
           const finish = () => {
@@ -45,8 +50,9 @@ export function availableBrowserVoices(language: string): SpeechSynthesisVoice[]
   return speechSynthesis.getVoices().filter((v) => v.lang.startsWith(prefix));
 }
 
-function pickVoice(s: Settings): SpeechSynthesisVoice | undefined {
-  const voices = availableBrowserVoices(s.language);
+/** The chosen voice for the speech language; otherwise a fitting voice for the sentence's language. */
+function pickVoice(s: Settings, language: Language): SpeechSynthesisVoice | undefined {
+  const voices = availableBrowserVoices(language);
   return (
     voices.find((v) => v.name === s.browserVoice) ??
     voices.find((v) => /male|männlich|daniel|markus|yannick|thomas|alex/i.test(v.name)) ??

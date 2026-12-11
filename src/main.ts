@@ -7,6 +7,7 @@ import { HalController, type HalState } from "./application/halController";
 import { VoicePreview } from "./application/voicePreview";
 import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
 import { effectivePitch, missingRequirements, type Settings } from "./domain/settings";
+import { SpokenLanguageTracker } from "./domain/textLanguage";
 import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
@@ -56,8 +57,11 @@ const recognizer = new RoutingRecognizer(getSettings, {
   openai: whisper,
   groq: whisper,
 });
-const browserVoice = new BrowserSynthesizer(getSettings);
-const halVoice = new HalVoiceSynthesizer(audio, () => settings.language, browserVoice, () => askHalVoiceConsent(), (text) => showVoiceStatus(text));
+// HAL may answer in another language than the speech language (e.g. when asked to); voices follow each sentence.
+const spokenLanguage = new SpokenLanguageTracker(() => settings.language);
+const languageOf = (text: string) => spokenLanguage.languageOf(text);
+const browserVoice = new BrowserSynthesizer(getSettings, languageOf);
+const halVoice = new HalVoiceSynthesizer(audio, languageOf, browserVoice, () => askHalVoiceConsent(), (text) => showVoiceStatus(text));
 const synthesizer = new RoutingSynthesizer(getSettings, {
   hal: halVoice,
   openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
