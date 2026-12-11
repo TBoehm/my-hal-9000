@@ -5,6 +5,8 @@ import { WorkerRpc } from "../../workers/workerRpc";
 /** Message to the HAL voice worker; an empty text only loads the voice. */
 export interface HalVoiceRequest {
   text: string;
+  /** Speech language (e.g. "de-DE"): the text is pronounced in it, with HAL's voice. */
+  language: string;
 }
 
 /**
@@ -20,6 +22,7 @@ export class HalVoiceSynthesizer implements SpeechSynthesizer {
 
   constructor(
     private readonly audio: AudioEngine,
+    private readonly language: () => string,
     private readonly fallback: SpeechSynthesizer,
     /** Resolves true once the user accepted the notice (asks on first use). */
     private readonly consent: () => Promise<boolean>,
@@ -29,14 +32,14 @@ export class HalVoiceSynthesizer implements SpeechSynthesizer {
 
   /** Starts downloading early (e.g. when HAL powers on), if the user already agreed. */
   preload(): void {
-    this.rpc.call({ text: "" }, new AbortController().signal, this.status).then(this.clearStatus, this.clearStatus);
+    this.rpc.call({ text: "", language: this.language() }, new AbortController().signal, this.status).then(this.clearStatus, this.clearStatus);
   }
 
   async prepare(text: string, signal: AbortSignal): Promise<PreparedSpeech> {
     if (!(await this.consent())) return this.fallback.prepare(text, signal);
     let wav: ArrayBuffer;
     try {
-      wav = await this.rpc.call({ text }, signal, this.status);
+      wav = await this.rpc.call({ text, language: this.language() }, signal, this.status);
     } finally {
       this.clearStatus();
     }

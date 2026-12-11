@@ -6,7 +6,7 @@ import { eyeAction, eyeLabel } from "./application/eyeAction";
 import { HalController, type HalState } from "./application/halController";
 import { VoicePreview } from "./application/voicePreview";
 import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
-import { effectivePitch, effectiveTtsProvider, missingRequirements, type Settings } from "./domain/settings";
+import { effectivePitch, missingRequirements, type Settings } from "./domain/settings";
 import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
@@ -57,7 +57,7 @@ const recognizer = new RoutingRecognizer(getSettings, {
   groq: whisper,
 });
 const browserVoice = new BrowserSynthesizer(getSettings);
-const halVoice = new HalVoiceSynthesizer(audio, browserVoice, () => askHalVoiceConsent(), (text) => showVoiceStatus(text));
+const halVoice = new HalVoiceSynthesizer(audio, () => settings.language, browserVoice, () => askHalVoiceConsent(), (text) => showVoiceStatus(text));
 const synthesizer = new RoutingSynthesizer(getSettings, {
   hal: halVoice,
   openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
@@ -349,7 +349,7 @@ async function powerOn(): Promise<void> {
     return;
   }
   media.set("mic", "on");
-  if (effectiveTtsProvider(settings) === "hal" && halVoiceConsent.given()) halVoice.preload();
+  if (settings.ttsProvider === "hal" && halVoiceConsent.given()) halVoice.preload();
   eye.boot();
   if (settings.cameraEnabled) void toggleCamera(true);
   await controller.start();

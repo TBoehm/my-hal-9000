@@ -353,6 +353,24 @@ checks["HAL voice: speaks in the browser"] = halSpoke && halSpeech?.seconds > 2 
 checks["HAL voice: second sample without asking again"] = halAgain;
 await halPage.close();
 
+// German uses HAL's voice too (the browser voice would never decode audio).
+const germanPage = await halVoicePage(() => {
+  localStorage.setItem("hal9000.halVoiceConsent", "1");
+  localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", language: "de-DE", speechCheck: "browser|hal|de-DE" }));
+  window.__decoded = 0;
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = function (...args) {
+    window.__decoded++;
+    return decode.apply(this, args);
+  };
+});
+await germanPage.click("#btn-settings");
+await germanPage.click("#btn-test-voice");
+checks["HAL voice: speaks German with HAL's voice"] = await germanPage
+  .waitForFunction(() => window.__decoded > 0, null, { timeout: 60000 })
+  .then(() => true, () => false);
+await germanPage.close();
+
 const declinePage = await halVoicePage(() => {
   localStorage.removeItem("hal9000.halVoiceConsent");
   localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", speechCheck: "browser|hal|en-US" }));

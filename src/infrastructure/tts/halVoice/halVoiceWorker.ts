@@ -7,7 +7,7 @@
 import * as ort from "onnxruntime-web/wasm";
 import createPiperPhonemize from "@diffusionstudio/piper-wasm/build/piper_phonemize.js";
 import type { RpcReply } from "../../workers/workerRpc";
-import { downloadStatus, HAL_VOICE, parseVoiceConfig, pcmToWav, phonemizeInput, type VoiceConfig } from "./halVoiceModel";
+import { downloadStatus, espeakVoiceFor, HAL_VOICE, parseVoiceConfig, pcmToWav, phonemizeInput, type VoiceConfig } from "./halVoiceModel";
 import type { HalVoiceRequest } from "./halVoiceSynthesizer";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -77,7 +77,7 @@ function loadVoice(): Promise<Voice> {
 }
 
 /** Text → phoneme ids with espeak-ng (a fresh module per call, as piper_phonemize exits after main). */
-async function phonemize(v: Voice, text: string): Promise<number[]> {
+async function phonemize(v: Voice, text: string, language: string): Promise<number[]> {
   let output = "";
   const module = await createPiperPhonemize({
     print: (line: string) => (output += line),
@@ -85,14 +85,14 @@ async function phonemize(v: Voice, text: string): Promise<number[]> {
     wasmBinary: v.phonemizerWasm,
     getPreloadedPackage: () => v.phonemizerData,
   });
-  module.callMain(phonemizeInput(v.config.espeakVoice, text));
+  module.callMain(phonemizeInput(espeakVoiceFor(language, v.config.espeakVoice), text));
   const ids = (JSON.parse(output) as { phoneme_ids?: unknown }).phoneme_ids;
   if (!Array.isArray(ids)) throw new Error("HAL's voice could not read this text.");
   return ids as number[];
 }
 
-async function synthesize(v: Voice, text: string): Promise<ArrayBuffer> {
-  const ids = await phonemize(v, text);
+async function synthesize(v: Voice, text: string, language: string): Promise<ArrayBuffer> {
+  const ids = await phonemize(v, text, language);
   const feeds: Record<string, ort.Tensor> = {
     input: new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
     input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(ids.length)]), [1]),
@@ -109,7 +109,7 @@ async function handle(request: HalVoiceRequest & { id: number }): Promise<void> 
     progressTarget = request.id;
     const v = await loadVoice();
     progressTarget = 0;
-    const wav = request.text.trim() ? await synthesize(v, request.text) : new ArrayBuffer(0);
+    const wav = request.text.trim() ? await synthesize(v, request.text, request.language) : new ArrayBuffer(0);
     post({ id: request.id, type: "done", result: wav }, [wav]);
   } catch (error) {
     post({ id: request.id, type: "error", message: error instanceof Error ? error.message : String(error) });

@@ -25,7 +25,8 @@ with the **camera** HAL reacts to your facial expressions and gestures.
   trained on HAL's dialogue from the film. It runs **on your device** in the browser (ONNX Runtime on
   WebAssembly in a Web Worker), downloads once (about 95 MB) and then works offline. Before the first
   download HAL shows a notice: the voice is for **private, non-commercial use only**; otherwise use the
-  browser voice. English only: German replies use the browser voice.
+  browser voice. It speaks every speech language: German text is pronounced as German, with HAL's voice
+  (and a slight accent, since the model learned from English).
   Alternatives: OpenAI `gpt-4o-mini-tts` with a speaking-style instruction, ElevenLabs, or the free
   browser voice, each with a HAL sound filter (ship-computer EQ, room reverb, slightly lower pitch).
 - 👁️ **Camera (optional)**: face and gesture recognition runs locally in the browser (MediaPipe)
@@ -72,7 +73,7 @@ API requests and keys are never cached.
 
 | Goal | Ears (STT) | Voice (TTS) | Keys |
 |---|---|---|---|
-| **HAL's own voice** (default) | Browser (Chrome/Edge/Safari) | HAL 9000 voice (on device, private use only) | Anthropic or OpenRouter only |
+| **HAL's own voice** (default, English and German) | Browser (Chrome/Edge/Safari) | HAL 9000 voice (on device, private use only) | Anthropic or OpenRouter only |
 | Steerable, natural voice | Browser | OpenAI `gpt-4o-mini-tts`, voice *echo* or *cedar* | Anthropic + OpenAI |
 | Fastest Whisper option | Groq `whisper-large-v3-turbo` | OpenAI | Anthropic + Groq + OpenAI |
 | Your own HAL-like voice | any | ElevenLabs Flash v2.5 + a voice ID from the voice library | Anthropic + ElevenLabs |

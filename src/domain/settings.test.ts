@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, effectivePitch, effectiveTtsProvider, normalizeSettings, missingRequirements, SECRET_KEYS } from "./settings";
+import { DEFAULT_SETTINGS, effectivePitch, normalizeSettings, missingRequirements, SECRET_KEYS } from "./settings";
 
 describe("normalizeSettings", () => {
   it("returns defaults for garbage input", () => {
@@ -112,21 +112,15 @@ describe("HAL voice", () => {
     expect(missingRequirements({ ...DEFAULT_SETTINGS, anthropicKey: "a" })).toEqual([]);
   });
 
-  it("speaks English only; other languages use the browser voice", () => {
-    expect(effectiveTtsProvider({ ...DEFAULT_SETTINGS, language: "en-US" })).toBe("hal");
-    expect(effectiveTtsProvider({ ...DEFAULT_SETTINGS, language: "de-DE" })).toBe("browser");
-    expect(effectiveTtsProvider({ ...DEFAULT_SETTINGS, ttsProvider: "openai", language: "de-DE" })).toBe("openai");
-  });
-
   it("maps the removed Piper option to the HAL voice", () => {
     expect(normalizeSettings({ ttsProvider: "piper" }).ttsProvider).toBe("hal");
   });
 });
 
 describe("effectivePitch", () => {
-  it("plays the HAL voice at its natural pitch", () => {
+  it("plays the HAL voice at its natural pitch in every language", () => {
     expect(effectivePitch({ ...DEFAULT_SETTINGS, ttsProvider: "hal", pitch: 0.9 })).toBe(1);
+    expect(effectivePitch({ ...DEFAULT_SETTINGS, ttsProvider: "hal", language: "de-DE", pitch: 0.9 })).toBe(1);
     expect(effectivePitch({ ...DEFAULT_SETTINGS, ttsProvider: "openai", pitch: 0.9 })).toBe(0.9);
-    expect(effectivePitch({ ...DEFAULT_SETTINGS, ttsProvider: "hal", language: "de-DE", pitch: 0.9 })).toBe(0.9);
   });
 });
