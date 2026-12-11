@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   // Relative base so the build works under https://<user>.github.io/<repo>/
   base: "./",
+  // Module workers (Piper TTS) keep their dynamic imports as separate chunks.
+  worker: { format: "es" },
   build: {
     target: "es2022",
     sourcemap: true,

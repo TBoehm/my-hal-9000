@@ -21,6 +21,7 @@ import { WebSpeechRecognizer } from "./infrastructure/stt/webSpeechRecognizer";
 import { WhisperRecognizer } from "./infrastructure/stt/whisperRecognizer";
 import { availableBrowserVoices, BrowserSynthesizer } from "./infrastructure/tts/browserSynthesizer";
 import { HttpSynthesizer } from "./infrastructure/tts/httpSynthesizer";
+import { PiperSynthesizer } from "./infrastructure/tts/piper/piperSynthesizer";
 import { RoutingSynthesizer } from "./infrastructure/tts/routingSynthesizer";
 import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/tts/speechRequests";
 import { requireElement } from "./ui/dom";
@@ -49,7 +50,9 @@ const recognizer = new RoutingRecognizer(getSettings, {
   openai: whisper,
   groq: whisper,
 });
+const piper = new PiperSynthesizer(audio, getSettings, (text) => showProgress(text));
 const synthesizer = new RoutingSynthesizer(getSettings, {
+  piper,
   openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
   elevenlabs: new HttpSynthesizer("ElevenLabs", audio, getSettings, elevenLabsSpeechRequest),
   browser: new BrowserSynthesizer(getSettings),
@@ -71,6 +74,11 @@ const STATUS: Record<HalState, string> = {
   thinking: "Processing",
   speaking: "HAL is speaking · touch to interrupt",
 };
+
+/** Shows model download progress (first use of a local voice) below the eye. */
+function showProgress(text: string): void {
+  interimEl.textContent = text;
+}
 
 let toastTimer: number | undefined;
 function toast(message: string): void {
@@ -222,6 +230,7 @@ async function powerOn(): Promise<void> {
   try {
     await audio.unlock();
     applyAudioSettings();
+    if (settings.ttsProvider === "piper") piper.preload();
     await audio.microphone();
   } catch (e) {
     const failure = classifyMediaError(e);
