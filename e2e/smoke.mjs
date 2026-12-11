@@ -73,7 +73,7 @@ await writeFile(fakeVoice, utteranceWav());
 const browser = await chromium.launch({
   args: [`--use-file-for-fake-audio-capture=${fakeVoice}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
 });
-const context = await browser.newContext({ permissions: ["microphone"], deviceScaleFactor: 1 });
+const context = await browser.newContext({ permissions: ["microphone", "camera"], deviceScaleFactor: 1 });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -150,12 +150,20 @@ const layout = await page.evaluate(() => {
 });
 const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) < 2);
 
-// Switching off releases the mic and hides the live indicators.
+// Turn the camera on too, so switching off must stop both devices.
+// The face/gesture models are not needed here: hold their downloads so no network error is logged.
+await page.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com\/mediapipe/, () => new Promise(() => {}));
+await page.click("#btn-camera");
+const cameraWasOn = await page.waitForFunction(() => document.querySelector("#btn-camera")?.dataset.device === "on", null, { timeout: 5000 }).then(() => true, () => false);
+// Tapping the eye while HAL listens switches it off, releasing the mic and hiding the live indicators.
 await page.click("#btn-transcript");
-await page.click("#btn-mic");
+await page.waitForFunction(() => document.body.dataset.state === "listening", null, { timeout: 10000 });
+await page.click("#eye");
 await page.waitForTimeout(200);
 const afterOff = await page.evaluate(() => ({
   mic: document.querySelector("#btn-mic")?.dataset.device,
+  camera: document.querySelector("#btn-camera")?.dataset.device,
+  state: document.body.dataset.state,
   badge: !document.querySelector("#live")?.hidden,
   meter: !document.querySelector("#mic-meter")?.hidden,
 }));
@@ -177,7 +185,7 @@ const checks = {
   "granted mic: no permission prompt": live.dialog === false,
   "mic shown as on while listening": live.mic === "on" && live.micLabel === "Mic on" && live.camLabel === "Camera off",
   "live badge + level meter while recording": live.badge && live.meter,
-  "switching off clears mic, badge and meter": afterOff.mic === "off" && !afterOff.badge && !afterOff.meter,
+  "tapping the eye switches HAL off, stopping mic and camera": cameraWasOn && afterOff.state === "off" && afterOff.mic === "off" && afterOff.camera === "off" && !afterOff.badge && !afterOff.meter,
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
