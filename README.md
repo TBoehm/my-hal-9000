@@ -6,7 +6,7 @@
 
 A static web app (GitHub Pages) that lets you talk to HAL 9000 using **only your voice**.
 Claude (Anthropic API) is the brain. Your browser's speech recognition or Whisper are the ears.
-OpenAI, ElevenLabs, Piper (free, in the browser) or the browser's own voices provide the voice. **MCP servers** connect HAL to tools, and
+OpenAI, ElevenLabs or the browser provide the voice. **MCP servers** connect HAL to tools, and
 with the **camera** HAL reacts to your facial expressions and gestures.
 
 **Live:** https://tboehm.github.io/my-hal-9000/
@@ -21,8 +21,7 @@ with the **camera** HAL reacts to your facial expressions and gestures.
   scans while thinking, glows in rhythm with its own speech
 - 🗣️ **HAL's voice**: OpenAI `gpt-4o-mini-tts` with a speaking-style instruction (calm, soft,
   measured) plus a HAL sound filter (ship-computer EQ, room reverb, slightly lower pitch).
-  Alternatively ElevenLabs (your own voice), free **Piper** voices that run in the browser (natural
-  German voice *Thorsten*, about 60 MB downloaded once) or the free browser voice.
+  Alternatively ElevenLabs (your own voice) or the free browser voice.
 - 👁️ **Camera (optional)**: face and gesture recognition runs locally in the browser (MediaPipe)
   - your surroundings are **reflected faintly and curved in HAL's lens**, like in the film (adjustable)
   - HAL's eye **follows your face**
@@ -64,8 +63,7 @@ API requests and keys are never cached.
 | **Best HAL impression** (default) | Browser (Chrome/Edge/Safari) | OpenAI `gpt-4o-mini-tts`, voice *echo* or *cedar* | Anthropic + OpenAI |
 | Fastest Whisper option | Groq `whisper-large-v3-turbo` | OpenAI | Anthropic + Groq + OpenAI |
 | Your own HAL-like voice | any | ElevenLabs Flash v2.5 + a voice ID from the voice library | Anthropic + ElevenLabs |
-| Almost free, natural German | Browser | Piper (voice *Thorsten*) | Anthropic only |
-| Almost free | Browser | Browser voice (Edge has good natural German voices) | Anthropic only |
+| Almost free | Browser | Browser voice | Anthropic only |
 
 **Which speech recognition?** The browser's built-in recognition is the fastest (streaming,
 free), but it only works in Chromium-based browsers and Safari, and Chrome sends the audio to
@@ -115,8 +113,7 @@ tunnel such as Cloudflare Tunnel or ngrok).
 
 - API keys are stored only in your browser (optionally for the current session only) and are sent
   directly to `api.anthropic.com`, `api.openai.com`, `api.groq.com` or `api.elevenlabs.io`. There is
-  no backend. Piper voices and their runtime are downloaded from Hugging Face and jsDelivr; the text
-  HAL speaks never leaves your browser when Piper is selected.
+  no backend.
 - ⚠️ All GitHub Pages projects of one account (`<name>.github.io/*`) share the same browser storage.
   Turn off “Remember API keys” on shared devices.
 - Camera analysis and the lens reflection run locally (the MediaPipe models are loaded from
@@ -157,8 +154,7 @@ src/
 │   ├── anthropic/   Claude via @anthropic-ai/sdk (streaming, MCP connector, fallbacks)
 │   ├── openrouter/  OpenRouter chat completions (SSE streaming) and model list
 │   ├── stt/         Web Speech API, Whisper (OpenAI/Groq) with local VAD
-│   ├── tts/         OpenAI, ElevenLabs, Piper (Web Worker), browser
-│   ├── workers/     Promise-based request/response over Web Workers
+│   ├── tts/         OpenAI, ElevenLabs, browser
 │   ├── audio/       AudioContext, HAL sound filter, level metering
 │   ├── camera/      MediaPipe Face Landmarker + Gesture Recognizer
 │   └── storage/     Settings (local/sessionStorage)
