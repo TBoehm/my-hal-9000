@@ -110,3 +110,20 @@ describe("browserAdvice", () => {
     expect(browserAdvice(ALL)).toBeNull();
   });
 });
+
+describe("HAL voice in the system check", () => {
+  it("is ready without a key and mentions the one-time download", () => {
+    const voice = item(settings({ ttsProvider: "hal" }), ALL, "voice");
+    expect(voice.status).toBe("ready");
+    expect(voice.detail).toMatch(/HAL 9000 voice/);
+    expect(voice.detail).toMatch(/MB/);
+  });
+
+  it("explains that German uses the browser voice", () => {
+    const voice = item(settings({ ttsProvider: "hal", language: "de-DE" }), ALL, "voice");
+    expect(voice.status).toBe("ready");
+    expect(voice.detail).toMatch(/English only/);
+    const none = item(settings({ ttsProvider: "hal", language: "de-DE" }), { ...ALL, speechSynthesis: false }, "voice");
+    expect(none.status).toBe("unsupported");
+  });
+});

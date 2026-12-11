@@ -11,6 +11,8 @@ export class SettingsDialog {
   private readonly form: HTMLFormElement;
   private readonly mcpList: HTMLElement;
   private openRouterModelsLoaded = false;
+  /** The settings the dialog was opened with; keeps values that have no form field. */
+  private base: Settings | null = null;
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -47,6 +49,7 @@ export class SettingsDialog {
   }
 
   open(settings: Settings, hint = ""): void {
+    this.base = settings;
     this.write(settings);
     requireElement("#settings-hint", this.dialog).textContent = hint;
     this.dialog.returnValue = "";
@@ -129,7 +132,7 @@ export class SettingsDialog {
       const get = (k: string) => requireElement<HTMLInputElement>(`[data-mcp="${k}"]`, row);
       return { enabled: get("enabled").checked, name: get("name").value, url: get("url").value, token: get("token").value };
     });
-    return normalizeSettings(raw);
+    return normalizeSettings({ ...this.base, ...raw });
   }
 
   private addMcpRow(server: McpServer): void {

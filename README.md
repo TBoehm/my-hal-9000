@@ -6,7 +6,8 @@
 
 A static web app (GitHub Pages) that lets you talk to HAL 9000 using **only your voice**.
 Claude (Anthropic API) is the brain. Your browser's speech recognition or Whisper are the ears.
-OpenAI, ElevenLabs or the browser provide the voice. **MCP servers** connect HAL to tools, and
+A fan-made HAL 9000 voice model running in your browser (or OpenAI, ElevenLabs or the browser's
+own voice) speaks. **MCP servers** connect HAL to tools, and
 with the **camera** HAL reacts to your facial expressions and gestures.
 
 **Live:** https://tboehm.github.io/my-hal-9000/
@@ -19,9 +20,14 @@ with the **camera** HAL reacts to your facial expressions and gestures.
   optional fast mode.
 - 🔴 **Animated HAL eye**: power-on flicker, pulses with your voice while listening, “breathes” and
   scans while thinking, glows in rhythm with its own speech
-- 🗣️ **HAL's voice**: OpenAI `gpt-4o-mini-tts` with a speaking-style instruction (calm, soft,
-  measured) plus a HAL sound filter (ship-computer EQ, room reverb, slightly lower pitch).
-  Alternatively ElevenLabs (your own voice) or the free browser voice.
+- 🗣️ **HAL's voice** (default): the fan-made Piper model
+  [HAL9000-denoised](https://github.com/dividebysandwich/piper-voice-models) by dividebysandwich,
+  trained on HAL's dialogue from the film. It runs **on your device** in the browser (ONNX Runtime on
+  WebAssembly in a Web Worker), downloads once (about 95 MB) and then works offline. Before the first
+  download HAL shows a notice: the voice is for **private, non-commercial use only**; otherwise use the
+  browser voice. English only: German replies use the browser voice.
+  Alternatives: OpenAI `gpt-4o-mini-tts` with a speaking-style instruction, ElevenLabs, or the free
+  browser voice, each with a HAL sound filter (ship-computer EQ, room reverb, slightly lower pitch).
 - 👁️ **Camera (optional)**: face and gesture recognition runs locally in the browser (MediaPipe)
   - your surroundings are **reflected faintly and curved in HAL's lens**, like in the film (adjustable)
   - HAL's eye **follows your face**
@@ -66,7 +72,8 @@ API requests and keys are never cached.
 
 | Goal | Ears (STT) | Voice (TTS) | Keys |
 |---|---|---|---|
-| **Best HAL impression** (default) | Browser (Chrome/Edge/Safari) | OpenAI `gpt-4o-mini-tts`, voice *echo* or *cedar* | Anthropic + OpenAI |
+| **HAL's own voice** (default) | Browser (Chrome/Edge/Safari) | HAL 9000 voice (on device, private use only) | Anthropic or OpenRouter only |
+| Steerable, natural voice | Browser | OpenAI `gpt-4o-mini-tts`, voice *echo* or *cedar* | Anthropic + OpenAI |
 | Fastest Whisper option | Groq `whisper-large-v3-turbo` | OpenAI | Anthropic + Groq + OpenAI |
 | Your own HAL-like voice | any | ElevenLabs Flash v2.5 + a voice ID from the voice library | Anthropic + ElevenLabs |
 | Almost free | Browser | Browser voice | Anthropic only |
@@ -161,7 +168,7 @@ src/
 │   ├── anthropic/   Claude via @anthropic-ai/sdk (streaming, MCP connector, fallbacks)
 │   ├── openrouter/  OpenRouter chat completions (SSE streaming) and model list
 │   ├── stt/         Web Speech API, Whisper (OpenAI/Groq) with local VAD
-│   ├── tts/         OpenAI, ElevenLabs, browser
+│   ├── tts/         HAL voice (Piper model in a Web Worker), OpenAI, ElevenLabs, browser
 │   ├── audio/       AudioContext, HAL sound filter, level metering
 │   ├── camera/      MediaPipe Face Landmarker + Gesture Recognizer
 │   └── storage/     Settings (local/sessionStorage)
@@ -179,5 +186,8 @@ deploys `main` automatically. One-time setup on GitHub: **Settings → Pages →
 
 ## Note
 
-A fan project, not affiliated with the rights holders of *2001: A Space Odyssey*. The voice is only
-*stylistically* inspired. Don't clone the voices of real people without their permission.
+A fan project, not affiliated with the rights holders of *2001: A Space Odyssey*. The default HAL
+voice is a third-party fan model trained on the film's dialogue; the original voice belongs to the
+late actor Douglas Rain and the film's rights holders. This app does not host the model: your browser
+downloads it from its upstream repository, and only after you accept that it is for private,
+non-commercial use. For anything else, use the browser voice, OpenAI or ElevenLabs.

@@ -6,7 +6,7 @@ import { eyeAction, eyeLabel } from "./application/eyeAction";
 import { HalController, type HalState } from "./application/halController";
 import { VoicePreview } from "./application/voicePreview";
 import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
-import { missingRequirements, type Settings } from "./domain/settings";
+import { effectivePitch, effectiveTtsProvider, missingRequirements, type Settings } from "./domain/settings";
 import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
@@ -23,11 +23,14 @@ import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
 import { WebSpeechRecognizer } from "./infrastructure/stt/webSpeechRecognizer";
 import { WhisperRecognizer } from "./infrastructure/stt/whisperRecognizer";
 import { availableBrowserVoices, BrowserSynthesizer } from "./infrastructure/tts/browserSynthesizer";
+import { halVoiceConsent } from "./infrastructure/tts/halVoice/halVoiceConsent";
+import { HalVoiceSynthesizer } from "./infrastructure/tts/halVoice/halVoiceSynthesizer";
 import { HttpSynthesizer } from "./infrastructure/tts/httpSynthesizer";
 import { RoutingSynthesizer } from "./infrastructure/tts/routingSynthesizer";
 import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/tts/speechRequests";
 import { requireElement } from "./ui/dom";
 import { EyeView } from "./ui/eyeView";
+import { HalVoiceNotice } from "./ui/halVoiceNotice";
 import { LensReflection } from "./ui/lensReflection";
 import { LevelMeter } from "./ui/levelMeter";
 import { MediaControls } from "./ui/mediaControls";
@@ -53,10 +56,13 @@ const recognizer = new RoutingRecognizer(getSettings, {
   openai: whisper,
   groq: whisper,
 });
+const browserVoice = new BrowserSynthesizer(getSettings);
+const halVoice = new HalVoiceSynthesizer(audio, browserVoice, () => askHalVoiceConsent(), (text) => showVoiceStatus(text));
 const synthesizer = new RoutingSynthesizer(getSettings, {
+  hal: halVoice,
   openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
   elevenlabs: new HttpSynthesizer("ElevenLabs", audio, getSettings, elevenLabsSpeechRequest),
-  browser: new BrowserSynthesizer(getSettings),
+  browser: browserVoice,
 });
 
 // ---------- UI ----------
@@ -68,6 +74,7 @@ const videoEl = $<HTMLVideoElement>("#camera");
 const transcript = new TranscriptView($<HTMLOListElement>("#transcript-list"));
 const media = new MediaControls({ mic: $("#btn-mic"), camera: $("#btn-camera"), live: $("#live") });
 const permissionDialog = new PermissionDialog($<HTMLDialogElement>("#permissions"));
+const halVoiceNotice = new HalVoiceNotice($<HTMLDialogElement>("#hal-voice-notice"));
 
 const STATUS: Record<HalState, string> = {
   off: "Touch the eye to activate HAL.",
@@ -130,8 +137,7 @@ new LensReflection(
 
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
-    // The speech check result has no form field; keep it (it is tied to the speech setup anyway).
-    saveSettings({ ...next, speechCheck: (settingsBeforeVoiceTest ?? settings).speechCheck });
+    saveSettings(next);
     applyAudioSettings();
     if (controller.state === "off") {
       statusEl.textContent = missingRequirements(settings).length > 0 ? "Configure me first: ⚙ below." : STATUS.off;
@@ -246,8 +252,8 @@ async function runSpeechCheck(): Promise<void> {
   } finally {
     setup.busy(false);
   }
-  if (voiceOk && earsOk && settings.sttProvider === checked.sttProvider && settings.ttsProvider === checked.ttsProvider) {
-    saveSettings({ ...settings, speechCheck: speechSignature(checked) });
+  if (voiceOk && earsOk && settings.sttProvider === checked.sttProvider) {
+    saveSettings({ ...settings, speechCheck: speechSignature(settings) });
     if (missingRequirements(settings).length === 0) {
       setup.setDone(true);
       statusEl.textContent = STATUS[controller.state];
@@ -256,7 +262,7 @@ async function runSpeechCheck(): Promise<void> {
 }
 
 function applyAudioSettings(): void {
-  audio.pitch = settings.pitch;
+  audio.pitch = effectivePitch(settings);
   try {
     audio.setHalFilter(settings.halFilter);
   } catch {
@@ -291,6 +297,39 @@ async function confirmMediaAccess(): Promise<boolean> {
   }
 }
 
+// ---------- HAL voice ----------
+let consentQuestion: Promise<boolean> | null = null;
+
+/** Private-use notice before HAL's fan-made voice downloads for the first time. */
+function askHalVoiceConsent(): Promise<boolean> {
+  if (halVoiceConsent.given()) return Promise.resolve(true);
+  consentQuestion ??= halVoiceNotice.ask().then((choice) => {
+    consentQuestion = null;
+    if (choice === "accept") halVoiceConsent.give();
+    if (choice === "browser") useBrowserVoice();
+    return choice === "accept";
+  });
+  return consentQuestion;
+}
+
+/** Switches the saved settings (and a voice test draft, if one is playing) to the browser voice. */
+function useBrowserVoice(): void {
+  if (settingsBeforeVoiceTest) {
+    settingsBeforeVoiceTest = { ...settingsBeforeVoiceTest, ttsProvider: "browser" };
+    store.save(settingsBeforeVoiceTest);
+    settings = { ...settings, ttsProvider: "browser" };
+  } else {
+    saveSettings({ ...settings, ttsProvider: "browser" });
+  }
+  applyAudioSettings();
+}
+
+/** Download progress of HAL's voice, below the eye and in the system check. */
+function showVoiceStatus(text: string): void {
+  interimEl.textContent = text;
+  if (text && setup.isOpen) setup.mark("voice", "testing", text);
+}
+
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
@@ -310,6 +349,7 @@ async function powerOn(): Promise<void> {
     return;
   }
   media.set("mic", "on");
+  if (effectiveTtsProvider(settings) === "hal" && halVoiceConsent.given()) halVoice.preload();
   eye.boot();
   if (settings.cameraEnabled) void toggleCamera(true);
   await controller.start();
@@ -410,7 +450,7 @@ $("#btn-transcript").addEventListener("click", (e) => {
   (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!panel.hidden));
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open || setup.isOpen) return;
+  if (e.code !== "Space" || document.querySelector("dialog[open]")) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   e.preventDefault();
   onEye();
