@@ -22,10 +22,16 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 export class FakeSynthesizer implements SpeechSynthesizer {
   prepared: string[] = [];
   played: string[] = [];
+  aborted: string[] = [];
   playMs: number;
   onPlay?: (text: string) => void;
   constructor(
-    private readonly opts: { prepareDelays?: Record<string, number>; playMs?: number; failOn?: string[] } = {},
+    private readonly opts: {
+      prepareDelays?: Record<string, number>;
+      playMs?: number;
+      failOn?: string[];
+      durationSeconds?: number;
+    } = {},
   ) {
     this.playMs = opts.playMs ?? 0;
   }
@@ -34,10 +40,12 @@ export class FakeSynthesizer implements SpeechSynthesizer {
     await sleep(this.opts.prepareDelays?.[text] ?? 0);
     if (this.opts.failOn?.includes(text)) throw new Error(`cannot synthesize ${text}`);
     return {
+      durationSeconds: this.opts.durationSeconds,
       play: async (signal: AbortSignal) => {
         this.played.push(text);
         this.onPlay?.(text);
         await sleep(this.playMs, signal);
+        if (signal.aborted) this.aborted.push(text);
       },
     };
   }

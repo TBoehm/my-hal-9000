@@ -239,7 +239,11 @@
           <label>Pitch: <output data-for="pitch"></output>
             <input data-setting="pitch" type="range" min="0.8" max="1" step="0.01" />
           </label>
-          <button type="button" id="btn-test-voice" class="secondary">Test voice</button>
+          <div class="voice-test">
+            <button type="button" id="btn-test-voice" class="secondary">Test voice</button>
+            <progress id="voice-test-progress" max="1" hidden></progress>
+            <span id="voice-test-time" class="voice-test__time"></span>
+          </div>
         </fieldset>
 
         <fieldset>
