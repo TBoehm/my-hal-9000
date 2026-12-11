@@ -24,18 +24,11 @@ export const EYE_REACTION = {
   flashRefocus: 0.6,
   /** Squash & stretch kick a gesture gives the eye (spring velocity). */
   gestureKick: 9,
-  /** Robot shutter expressions: how far each lid closes (0..1 of the glass) and the slant in degrees. */
-  smileLidBottom: 0.4,
-  frownLidTop: 0.34,
-  frownTilt: -14,
-  sleepyLidTop: 0.38,
-  sleepyLidBottom: 0.12,
-  /** Vertical stretch when surprised, squash when smiling (fraction of size). */
-  surpriseStretch: 0.2,
-  smileSquash: -0.08,
-  /** Blink duration and pause range in milliseconds. */
-  blinkMs: 170,
-  blinkEveryMs: [2800, 6500] as const,
+  /** Cartoon expressions: vertical stretch (> 0) or squash (< 0), and a hop up (fraction of the gaze range). */
+  surpriseStretch: 0.22,
+  smileSquash: -0.12,
+  smileLift: -0.35,
+  frownSquash: -0.3,
   /** Spring feel: higher stiffness = snappier, lower damping = bouncier. */
   springStiffness: 170,
   springDamping: 13,
@@ -171,37 +164,18 @@ export class Spring {
 }
 
 export interface Expression {
-  /** How far the upper shutter closes (0..1 of the glass height). */
-  lidTop: number;
-  /** How far the lower shutter rises (0..1 of the glass height). */
-  lidBottom: number;
-  /** Slant of the upper shutter in degrees. */
-  tilt: number;
   /** Vertical stretch (> 0) or squash (< 0) of the lens core. */
   stretch: number;
+  /** Vertical hop of the lens core, as a fraction of the gaze range (negative = up). */
+  lift: number;
 }
 
-/** The robot "face" HAL pulls in reaction to the user's expression. */
+/** The cartoon "face" HAL pulls in reaction to the user's expression. */
 export function targetExpression(state: HalState, cues: UserCues | null): Expression {
   const r = EYE_REACTION;
-  if (state === "off") return { lidTop: r.sleepyLidTop, lidBottom: r.sleepyLidBottom, tilt: 0, stretch: 0 };
-  const e: Expression = { lidTop: 0, lidBottom: 0, tilt: 0, stretch: 0 };
-  if (!cues?.present) return e;
-  if (cues.surprised) return { ...e, stretch: r.surpriseStretch };
-  if (cues.smiling) {
-    e.lidBottom = r.smileLidBottom;
-    e.stretch = r.smileSquash;
-  }
-  if (cues.frowning) {
-    e.lidTop = r.frownLidTop;
-    e.tilt = r.frownTilt;
-  }
-  return e;
-}
-
-/** Lid closure (0..1) during a blink, `sinceMs` after it started. */
-export function blinkCurve(sinceMs: number): number {
-  const d = EYE_REACTION.blinkMs;
-  if (sinceMs <= 0 || sinceMs >= d) return 0;
-  return Math.sin((sinceMs / d) * Math.PI);
+  if (state === "off" || !cues?.present) return { stretch: 0, lift: 0 };
+  if (cues.surprised) return { stretch: r.surpriseStretch, lift: 0 };
+  if (cues.frowning) return { stretch: r.frownSquash, lift: 0 };
+  if (cues.smiling) return { stretch: r.smileSquash, lift: r.smileLift };
+  return { stretch: 0, lift: 0 };
 }
