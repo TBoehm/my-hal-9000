@@ -105,6 +105,26 @@ await page.addInitScript(() => {
 });
 
 await page.goto("http://localhost:4173/");
+
+// First start: the speech setup was never checked, so the system check opens right away.
+const setupOpenedAtStart = await page.waitForSelector("#setup[open]", { timeout: 5000 }).then(() => true, () => false);
+const hintHiddenWithKey = await page.$eval("[data-openrouter-hint]", (el) => el.hidden);
+await page.click("#btn-setup-test");
+await page.waitForSelector('#setup [data-item="ears"][data-status="passed"]', { timeout: 20000 });
+const speechCheck = await page.evaluate(() => ({
+  voice: document.querySelector('#setup [data-item="voice"]')?.dataset.status,
+  ears: document.querySelector('#setup [data-item="ears"] .checklist__detail')?.textContent,
+  button: document.querySelector("#btn-setup-test")?.textContent,
+  ttsLine: null,
+}));
+speechCheck.ttsLine = calls.tts[0];
+await page.screenshot({ path: process.env.SHOT_SETUP ?? "/tmp/hal-setup.png" });
+await page.click("#btn-setup-test"); // "Done"
+const storedCheck = await page.evaluate(() => JSON.parse(localStorage.getItem("hal9000.settings") ?? "{}").speechCheck);
+const setupClosed = await page.$eval("#setup", (d) => !d.open);
+calls.tts.length = 0;
+calls.stt = 0;
+
 await page.screenshot({ path: process.env.SHOT_OFF ?? "/tmp/hal-off.png" });
 await page.click("#eye");
 try {
@@ -144,6 +164,12 @@ const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
+  "system check opens on first start": setupOpenedAtStart,
+  "no OpenRouter hint when a key is set": hintHiddenWithKey,
+  "speech check: HAL speaks, then hears the user":
+    speechCheck.voice === "passed" && speechCheck.ears === "Heard: “Hello HAL, how are you?”" &&
+    /^Good evening, Dave\. This is a speech check/.test(speechCheck.ttsLine ?? ""),
+  "speech check passed is remembered": storedCheck === "groq|openai|en-US" && speechCheck.button === "Done" && setupClosed,
   "user transcript shown": transcript[0] === "user: Hello HAL, how are you?",
   "HAL answer shown": transcript[1] === "hal: Good evening, Dave. I am feeling excellent.",
   "speech synthesized sentence by sentence": JSON.stringify(calls.tts) === JSON.stringify(["Good evening, Dave.", "I am feeling excellent."]),
@@ -182,6 +208,7 @@ await orPage.addInitScript(() => {
   localStorage.setItem("hal9000.settings", JSON.stringify({
     llmProvider: "openrouter", openrouterKey: "sk-or-test", openaiKey: "sk-test", groqKey: "gsk-test",
     sttProvider: "groq", ttsProvider: "openai", greeting: false, micSensitivity: 1, silenceMs: 400,
+    speechCheck: "groq|openai|en-US",
   }));
 });
 await orPage.goto("http://localhost:4173/");
@@ -193,6 +220,25 @@ checks["OpenRouter: answer shown"] = orTranscript[1] === "hal: I'm sorry, Dave. 
 checks["OpenRouter: bearer key + default model + streaming"] =
   orReq?.headers.authorization === "Bearer sk-or-test" && orReq?.body.model === "anthropic/claude-sonnet-5.5" && orReq?.body.stream === true;
 checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === "system";
+checks["OpenRouter: no system check once set up"] = await orPage.$eval("#setup", (d) => !d.open);
+
+// Fresh install: no keys. The check opens and points to OpenRouter; so does trying to switch HAL on.
+const fresh = await (await browser.newContext({ deviceScaleFactor: 1 })).newPage();
+fresh.on("pageerror", (e) => errors.push(`pageerror (fresh): ${e.message}`));
+await fresh.goto("http://localhost:4173/");
+await fresh.waitForSelector("#setup[open]", { timeout: 5000 });
+const freshBrain = await fresh.evaluate(() => ({
+  status: document.querySelector('#setup [data-item="brain"]')?.dataset.status,
+  hint: !document.querySelector("[data-openrouter-hint]")?.hidden,
+  link: document.querySelector("[data-openrouter-hint] a")?.getAttribute("href"),
+}));
+await fresh.screenshot({ path: process.env.SHOT_FRESH ?? "/tmp/hal-fresh.png" });
+await fresh.click("#btn-setup-later");
+await fresh.click("#eye");
+const reopenedOnActivate = await fresh.waitForSelector("#setup[open]", { timeout: 3000 }).then(() => true, () => false);
+checks["fresh install: OpenRouter account suggested"] =
+  freshBrain.status === "missing" && freshBrain.hint && freshBrain.link === "https://openrouter.ai/";
+checks["fresh install: activating HAL opens the check"] = reopenedOnActivate;
 checks["no page errors"] = errors.length === 0;
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {

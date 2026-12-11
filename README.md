@@ -36,14 +36,20 @@ with the **camera** HAL reacts to your facial expressions and gestures.
 
 ## Quick start (users)
 
-1. Open the page and tap ⚙ at the bottom.
-2. Under **Brain**, pick a provider and enter its key: **Anthropic**
+Use **Google Chrome or Microsoft Edge** on a desktop computer (Windows, macOS or Linux): they have
+free built-in speech recognition and speech output. Firefox has no speech recognition, and Brave
+blocks it; there, choose Whisper (Groq or OpenAI) for the ears.
+
+1. Open the page. On first start the **system check** opens and shows what HAL still needs:
+   a brain, ears and a voice.
+2. Tap **Settings** and, under **Brain**, pick a provider and enter its key: **Anthropic**
    ([Claude Console](https://platform.claude.com/settings/keys)) or **OpenRouter**
-   ([openrouter.ai](https://openrouter.ai/settings/keys)). The settings only show the fields of the
-   providers you selected.
-3. Choose speech recognition and voice (see recommendations), enter any keys they need, then
-   **Test voice**.
-4. Tap the red eye and start talking.
+   ([openrouter.ai](https://openrouter.ai/settings/keys)). No key yet? An OpenRouter account is the
+   quickest start: one key for Claude and hundreds of other models.
+3. Choose speech recognition and voice (see recommendations) and enter any keys they need.
+4. Back in the system check, tap **Start speech check**: HAL says a sentence, then listens to you.
+   Once both work, the check does not appear again (unless you change the speech setup).
+5. Tap the red eye and start talking.
 
 ### Install as an app
 
@@ -142,7 +148,8 @@ src/
 │   ├── userCues.ts              Expressions/gestures → stable cues + description
 │   ├── transcriptFilter.ts      Filters Whisper hallucinations
 │   ├── persona.ts               HAL's system prompt
-│   └── settings.ts              Configuration + validation
+│   ├── settings.ts              Configuration + validation
+│   └── setupCheck.ts            First-run system check (brain, ears, voice)
 ├── application/     Use cases, only against ports (interfaces)
 │   ├── ports.ts                 LanguageModel, SpeechRecognizer, SpeechSynthesizer, Observer
 │   ├── halController.ts         Conversation loop listen → think → speak

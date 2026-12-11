@@ -4,6 +4,7 @@
  */
 import { HalController, type HalState } from "./application/halController";
 import { missingRequirements, type Settings } from "./domain/settings";
+import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
@@ -11,6 +12,7 @@ import { OpenRouterLanguageModel } from "./infrastructure/openrouter/openRouterL
 import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterModels";
 import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { detectCapabilities } from "./infrastructure/platform/capabilities";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
 import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
@@ -24,6 +26,7 @@ import { requireElement } from "./ui/dom";
 import { EyeView } from "./ui/eyeView";
 import { LensReflection } from "./ui/lensReflection";
 import { SettingsDialog } from "./ui/settingsDialog";
+import { SetupView } from "./ui/setupView";
 import { TranscriptView } from "./ui/transcriptView";
 
 const $ = <T extends HTMLElement>(sel: string) => requireElement<T>(sel);
@@ -112,9 +115,13 @@ new LensReflection(
 
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
-    settings = next;
-    store.save(next);
+    // The speech check result has no form field; keep it (it is tied to the speech setup anyway).
+    settings = { ...next, speechCheck: settings.speechCheck };
+    store.save(settings);
     applyAudioSettings();
+    if (controller.state === "off") {
+      statusEl.textContent = missingRequirements(settings).length > 0 ? "Configure me first: ⚙ below." : STATUS.off;
+    }
   },
   async onTestVoice(draft) {
     const previous = settings;
@@ -135,9 +142,81 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
       applyAudioSettings();
     }
   },
+  onClose() {
+    if (setup.isOpen) refreshSetup();
+  },
   openRouterModels: () => fetchOpenRouterModels(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
+
+// ---------- system check ----------
+const setup = new SetupView($<HTMLDialogElement>("#setup"), {
+  onOpenSettings: () => dialog.open(settings),
+  onRunCheck: () => void runSpeechCheck(),
+});
+
+function openSetup(): void {
+  const caps = detectCapabilities();
+  setup.open(setupItems(settings, caps), browserAdvice(caps));
+}
+
+function refreshSetup(): void {
+  const caps = detectCapabilities();
+  setup.render(setupItems(settings, caps), browserAdvice(caps));
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** HAL speaks a sentence, then listens once: tests voice and ears with the real providers. */
+async function runSpeechCheck(): Promise<void> {
+  const items = setupItems(settings, detectCapabilities());
+  const ready = (id: string) => items.find((i) => i.id === id)?.status === "ready";
+  const checked = settings;
+  let voiceOk = false;
+  let earsOk = false;
+  setup.busy(true);
+  try {
+    await audio.unlock();
+    applyAudioSettings();
+    if (ready("voice")) {
+      setup.mark("voice", "testing", "HAL is speaking …");
+      try {
+        const speech = await synthesizer.prepare(speechCheckLine(settings), new AbortController().signal);
+        await speech.play(new AbortController().signal);
+        voiceOk = true;
+        setup.mark("voice", "passed", "HAL spoke. If you heard nothing, check the volume and output device.");
+      } catch (e) {
+        setup.mark("voice", "failed", errorText(e));
+      }
+    }
+    if (ready("ears")) {
+      setup.mark("ears", "testing", "Listening … say a short sentence.");
+      const timeout = AbortSignal.timeout(12_000);
+      try {
+        if (settings.sttProvider !== "browser") await audio.microphone();
+        const heard = await recognizer.listen(timeout, (text) =>
+          setup.mark("ears", "testing", text ? `“${text}”` : "Listening …"),
+        );
+        earsOk = Boolean(heard);
+        if (heard) setup.mark("ears", "passed", `Heard: “${heard}”`);
+        else setup.mark("ears", "failed", "Nothing heard. Check the microphone and speak a little louder.");
+      } catch (e) {
+        const denied = e instanceof DOMException && e.name === "NotAllowedError";
+        setup.mark("ears", "failed", denied ? "Microphone access was denied. Allow it in the address bar." : errorText(e));
+      }
+    }
+  } finally {
+    setup.busy(false);
+  }
+  if (voiceOk && earsOk && settings === checked) {
+    settings = { ...settings, speechCheck: speechSignature(settings) };
+    store.save(settings);
+    if (missingRequirements(settings).length === 0) {
+      setup.setDone(true);
+      statusEl.textContent = STATUS[controller.state];
+    }
+  }
+}
 
 function applyAudioSettings(): void {
   audio.pitch = settings.pitch;
@@ -153,7 +232,7 @@ applyAudioSettings();
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
-    dialog.open(settings, `Still missing: ${missing.join(", ")}.`);
+    openSetup();
     return;
   }
   try {
@@ -272,3 +351,5 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => undefin
 if (missingRequirements(settings).length > 0) {
   statusEl.textContent = "Configure me first: ⚙ below.";
 }
+// Not set up yet (keys missing or speech never checked): run the system check right away.
+if (!setupComplete(settings)) openSetup();

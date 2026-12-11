@@ -14,6 +14,8 @@ export class SettingsDialog {
     private readonly dialog: HTMLDialogElement,
     private readonly hooks: {
       onSave(settings: Settings): void;
+      /** Called after the dialog closed (saved or cancelled). */
+      onClose?(): void;
       onTestVoice(settings: Settings): void;
       browserVoices(language: string): { name: string; lang: string }[];
       /** Lists the models available on OpenRouter. */
@@ -34,6 +36,7 @@ export class SettingsDialog {
     });
     dialog.addEventListener("close", () => {
       if (dialog.returnValue === "save") this.hooks.onSave(this.read());
+      this.hooks.onClose?.();
     });
   }
 

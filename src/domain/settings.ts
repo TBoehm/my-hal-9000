@@ -59,6 +59,8 @@ export interface Settings {
   lensReflection: number;
   // Storage
   persistKeys: boolean;
+  /** Speech setup (see speechSignature) that last passed the speech check; "" = never. */
+  speechCheck: string;
 }
 
 export const DEFAULT_TTS_INSTRUCTIONS =
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gestureInterrupt: true,
   lensReflection: 0.18,
   persistKeys: true,
+  speechCheck: "",
 };
 
 type Raw = Record<string, unknown>;
@@ -208,6 +211,7 @@ export function normalizeSettings(input: unknown): Settings {
     gestureInterrupt: bool(raw, "gestureInterrupt", d.gestureInterrupt),
     lensReflection: num(raw, "lensReflection", d.lensReflection, 0, 0.5),
     persistKeys: bool(raw, "persistKeys", d.persistKeys),
+    speechCheck: str(raw, "speechCheck", d.speechCheck),
   };
 }
 
