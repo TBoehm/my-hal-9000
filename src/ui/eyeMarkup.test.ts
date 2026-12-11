@@ -27,4 +27,11 @@ describe("eye markup and styles", () => {
     expect(decl).toMatch(/height:\s*100%/);
     expect(decl).toMatch(/mask-image:\s*radial-gradient/);
   });
+
+  it.each([".eye__iris", ".eye__pupil"])("keeps the lens core %s see-through so the reflection shows", (selector) => {
+    const decl = rule(selector) ?? "";
+    expect(decl).toMatch(/mix-blend-mode:\s*screen/);
+    // No fully opaque colour stops in the core's gradient.
+    expect(decl).not.toMatch(/#[0-9a-f]{6}\b/i);
+  });
 });
