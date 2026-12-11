@@ -2,6 +2,7 @@
  * Composition root: wires infrastructure adapters into the application
  * layer and the UI. No business logic lives here.
  */
+import { eyeAction, eyeLabel } from "./application/eyeAction";
 import { HalController, type HalState } from "./application/halController";
 import { VoicePreview } from "./application/voicePreview";
 import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
@@ -70,7 +71,7 @@ const permissionDialog = new PermissionDialog($<HTMLDialogElement>("#permissions
 
 const STATUS: Record<HalState, string> = {
   off: "Touch the eye to activate HAL.",
-  listening: "Listening",
+  listening: "Listening · touch the eye to switch off",
   thinking: "Processing",
   speaking: "HAL is speaking · touch to interrupt",
 };
@@ -102,7 +103,7 @@ const controller = new HalController({
       document.body.dataset.state = state;
       statusEl.textContent = STATUS[state];
       if (state !== "listening") interimEl.textContent = "";
-      $("#eye").setAttribute("aria-label", state === "off" ? "Switch HAL on" : "Interrupt HAL");
+      $("#eye").setAttribute("aria-label", eyeLabel(state));
     },
     onInterim: (text) => (interimEl.textContent = text),
     onTranscript(role, text) {
@@ -252,8 +253,10 @@ function powerOff(): void {
 }
 
 function onEye(): void {
-  if (controller.state === "off") void powerOn();
-  else if (controller.state === "thinking" || controller.state === "speaking") controller.interrupt();
+  const action = eyeAction(controller.state);
+  if (action === "power-on") void powerOn();
+  else if (action === "power-off") powerOff();
+  else controller.interrupt();
 }
 
 async function toggleCamera(force?: boolean): Promise<void> {

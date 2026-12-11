@@ -47,7 +47,7 @@ with the **camera** HAL reacts to your facial expressions and gestures.
    providers you selected.
 3. Choose speech recognition and voice (see recommendations), enter any keys they need, then
    **Test voice**.
-4. Tap the red eye and start talking.
+4. Tap the red eye and start talking. Tap it again while HAL is listening to switch it off.
 
 ### Install as an app
 
