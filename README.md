@@ -26,7 +26,9 @@ with the **camera** HAL reacts to your facial expressions and gestures.
   WebAssembly in a Web Worker), downloads once (about 95 MB) and then works offline. Before the first
   download HAL shows a notice: the voice is for **private, non-commercial use only**; otherwise use the
   browser voice. It speaks every speech language: German text is pronounced as German, with HAL's voice
-  (and a slight accent, since the model learned from English).
+  (and a slight accent, since the model learned from English). Each sentence is pronounced in the
+  language it is written in, so if you ask HAL to switch to English, it sounds English even while
+  German is the speech language (the browser voice follows the same way).
   Alternatives: OpenAI `gpt-4o-mini-tts` with a speaking-style instruction, ElevenLabs, or the free
   browser voice, each with a HAL sound filter (ship-computer EQ, room reverb, slightly lower pitch).
 - 👁️ **Camera (optional)**: face and gesture recognition runs locally in the browser (MediaPipe)

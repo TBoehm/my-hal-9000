@@ -316,8 +316,9 @@ async function voiceFile(url) {
     return body;
   }
 }
-async function halVoicePage(init) {
+async function halVoicePage(init, setup = async () => undefined) {
   const p = await context.newPage();
+  await setup(p);
   p.on("pageerror", (e) => errors.push(`pageerror (hal voice): ${e.message}`));
   await p.route("https://raw.githubusercontent.com/dividebysandwich/**", async (route) =>
     route.fulfill({ status: 200, headers: cors, body: await voiceFile(route.request().url()) }));
@@ -370,6 +371,35 @@ checks["HAL voice: speaks German with HAL's voice"] = await germanPage
   .waitForFunction(() => window.__decoded > 0, null, { timeout: 60000 })
   .then(() => true, () => false);
 await germanPage.close();
+
+// Asked to switch to English, HAL answers in English: the HAL voice pronounces it as English, not German.
+const switchPage = await halVoicePage(() => {
+  localStorage.setItem("hal9000.halVoiceConsent", "1");
+  localStorage.setItem("hal9000.settings", JSON.stringify({
+    anthropicKey: "sk-ant-test", groqKey: "gsk-test", sttProvider: "groq", language: "de-DE",
+    greeting: false, micSensitivity: 1, silenceMs: 400, speechCheck: "groq|hal|de-DE",
+  }));
+  window.__voiceLanguages = [];
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (message, ...rest) {
+    if (message && typeof message.text === "string" && message.text) window.__voiceLanguages.push([message.language, message.text]);
+    return post.call(this, message, ...rest);
+  };
+}, async (p) => {
+  await p.route("https://api.groq.com/**", (route) => route.request().method() === "OPTIONS"
+    ? route.fulfill({ status: 204, headers: cors })
+    : route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Bitte sprich ab jetzt Englisch." }) }));
+  await p.route("https://api.anthropic.com/**", (route) => route.request().method() === "OPTIONS"
+    ? route.fulfill({ status: 204, headers: cors })
+    : route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: sse(["Of course, Dave. ", "I will speak English from now on."]) }));
+});
+await switchPage.click("#eye");
+await switchPage.waitForFunction(() => window.__voiceLanguages.length >= 2, null, { timeout: 60000 }).catch(() => undefined);
+const voiceLanguages = await switchPage.evaluate(() => window.__voiceLanguages);
+checks["HAL voice: English reply pronounced as English while the speech language is German"] =
+  voiceLanguages.length >= 2 && voiceLanguages.every(([language]) => language === "en-US");
+console.log(JSON.stringify({ voiceLanguages }));
+await switchPage.close();
 
 const declinePage = await halVoicePage(() => {
   localStorage.removeItem("hal9000.halVoiceConsent");

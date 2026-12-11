@@ -22,7 +22,8 @@ export class HalVoiceSynthesizer implements SpeechSynthesizer {
 
   constructor(
     private readonly audio: AudioEngine,
-    private readonly language: () => string,
+    /** Language of a sentence (HAL may switch language mid-conversation). */
+    private readonly languageOf: (text: string) => string,
     private readonly fallback: SpeechSynthesizer,
     /** Resolves true once the user accepted the notice (asks on first use). */
     private readonly consent: () => Promise<boolean>,
@@ -32,14 +33,15 @@ export class HalVoiceSynthesizer implements SpeechSynthesizer {
 
   /** Starts downloading early (e.g. when HAL powers on), if the user already agreed. */
   preload(): void {
-    this.rpc.call({ text: "", language: this.language() }, new AbortController().signal, this.status).then(this.clearStatus, this.clearStatus);
+    this.rpc.call({ text: "", language: this.languageOf("") }, new AbortController().signal, this.status).then(this.clearStatus, this.clearStatus);
   }
 
   async prepare(text: string, signal: AbortSignal): Promise<PreparedSpeech> {
+    const language = this.languageOf(text); // decided in sentence order, before any await
     if (!(await this.consent())) return this.fallback.prepare(text, signal);
     let wav: ArrayBuffer;
     try {
-      wav = await this.rpc.call({ text, language: this.language() }, signal, this.status);
+      wav = await this.rpc.call({ text, language }, signal, this.status);
     } finally {
       this.clearStatus();
     }
