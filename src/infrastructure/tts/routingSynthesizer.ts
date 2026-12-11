@@ -1,4 +1,4 @@
-import type { Settings } from "../../domain/settings";
+import { effectiveTtsProvider, type Settings } from "../../domain/settings";
 import type { PreparedSpeech, SpeechSynthesizer } from "../../application/ports";
 
 export class RoutingSynthesizer implements SpeechSynthesizer {
@@ -8,6 +8,6 @@ export class RoutingSynthesizer implements SpeechSynthesizer {
   ) {}
 
   prepare(text: string, signal: AbortSignal): Promise<PreparedSpeech> {
-    return this.byProvider[this.settings().ttsProvider].prepare(text, signal);
+    return this.byProvider[effectiveTtsProvider(this.settings())].prepare(text, signal);
   }
 }

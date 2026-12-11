@@ -92,6 +92,21 @@
       </form>
     </dialog>
 
+    <dialog id="hal-voice-notice" class="permissions" aria-labelledby="hal-voice-title">
+      <form method="dialog">
+        <h2 id="hal-voice-title">HAL's voice – for private use only</h2>
+        <p>HAL speaks with a <strong>fan-made voice model</strong> trained on dialogue from the film
+          <em>2001: A Space Odyssey</em>. The original voice belongs to the late actor Douglas Rain and the film's rights holders.</p>
+        <p>You may use it only <strong>privately and non-commercially</strong>: not in videos, streams, products or anything you publish.
+          For anything else, use your browser's own voice instead.</p>
+        <p class="note">The voice downloads once (about 95 MB) and is then kept in this browser. You can change the voice at any time in the settings.</p>
+        <footer>
+          <button value="browser" class="secondary">Use the browser voice</button>
+          <button value="accept" autofocus>Download HAL's voice</button>
+        </footer>
+      </form>
+    </dialog>
+
     <dialog id="settings" class="settings">
       <form method="dialog" id="settings-form">
         <header>
@@ -201,7 +216,8 @@
           <legend>Voice · speech output</legend>
           <label>Provider
             <select data-setting="ttsProvider">
-              <option value="openai">OpenAI gpt-4o-mini-tts (steerable speaking style – recommended)</option>
+              <option value="hal">HAL 9000 voice (fan-made, runs on this device, private use only)</option>
+              <option value="openai">OpenAI gpt-4o-mini-tts (steerable speaking style)</option>
               <option value="elevenlabs">ElevenLabs (your own voice from the voice library)</option>
               <option value="browser">Browser voice (free, offline)</option>
             </select>
@@ -232,7 +248,13 @@
               </label>
             </div>
           </div>
-          <div class="group" data-show="ttsProvider=browser">
+          <div class="group" data-show="ttsProvider=hal">
+            <p class="note">A fan-made model trained on HAL's dialogue from <em>2001: A Space Odyssey</em>
+              (<a href="https://github.com/dividebysandwich/piper-voice-models" target="_blank" rel="noopener">HAL9000-denoised</a>).
+              For private, non-commercial use only. About 95 MB download on first use, then it works offline.
+              English only: German replies use the browser voice below.</p>
+          </div>
+          <div class="group" data-show="ttsProvider=browser,hal">
             <label>Browser voice <select data-setting="browserVoice" id="browser-voices"></select></label>
           </div>
           <label class="check"><input data-setting="halFilter" type="checkbox" /> HAL sound filter (room reverb, ship-computer EQ, pitch)</label>

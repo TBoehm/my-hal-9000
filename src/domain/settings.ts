@@ -1,7 +1,7 @@
 /** User configuration (pure data + validation). */
 export const LLM_PROVIDERS = ["anthropic", "openrouter"] as const;
 export const STT_PROVIDERS = ["browser", "openai", "groq"] as const;
-export const TTS_PROVIDERS = ["openai", "elevenlabs", "browser"] as const;
+export const TTS_PROVIDERS = ["hal", "openai", "elevenlabs", "browser"] as const;
 export const EFFORTS = ["low", "medium", "high"] as const;
 export const LANGUAGES = ["en-US", "de-DE"] as const;
 
@@ -90,7 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   silenceMs: 700,
   micSensitivity: 0.5,
   bargeIn: false,
-  ttsProvider: "openai",
+  ttsProvider: "hal",
   openaiVoice: "echo",
   ttsInstructions: DEFAULT_TTS_INSTRUCTIONS,
   elevenLabsKey: "",
@@ -230,6 +230,16 @@ export function missingRequirements(s: Settings): string[] {
     if (!s.elevenLabsVoiceId) missing.push("ElevenLabs voice ID");
   }
   return missing;
+}
+
+/** The HAL voice speaks English only; other languages fall back to the browser voice. */
+export function effectiveTtsProvider(s: Settings): TtsProvider {
+  return s.ttsProvider === "hal" && s.language !== "en-US" ? "browser" : s.ttsProvider;
+}
+
+/** Pitch shift for playback: the HAL voice already is HAL, so it plays unchanged. */
+export function effectivePitch(s: Settings): number {
+  return effectiveTtsProvider(s) === "hal" ? 1 : s.pitch;
 }
 
 /** Keys that are secrets and may be kept out of persistent storage. */

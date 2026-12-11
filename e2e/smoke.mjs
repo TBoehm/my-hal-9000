@@ -299,6 +299,72 @@ const barHidden = await vtPage.$eval("#voice-test-progress", (el) => el.hidden);
 checks["Voice test: countdown shown"] = firstLabel === "0:03 left" && /^0:0[12] left$/.test(laterLabel ?? "");
 checks["Voice test: second press restarts with the new voice"] = vtInputs.length === 2 && (!voiceSelect || vtInputs[0] !== vtInputs[1]);
 checks["Voice test: progress hidden when done"] = barHidden;
+
+// Fourth run: the default HAL voice asks for private-use consent, then speaks with the real model in the browser.
+const VOICE_FILES = join(tmpdir(), "hal-e2e-voice-model");
+const PIPER_BUILD = new URL("../node_modules/@diffusionstudio/piper-wasm/build/", import.meta.url).pathname;
+async function voiceFile(url) {
+  const path = join(VOICE_FILES, url.split("/").pop());
+  try {
+    return await readFile(path);
+  } catch {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`voice download failed: ${res.status} ${url}`);
+    const body = Buffer.from(await res.arrayBuffer());
+    await (await import("node:fs/promises")).mkdir(VOICE_FILES, { recursive: true });
+    await writeFile(path, body);
+    return body;
+  }
+}
+async function halVoicePage(init) {
+  const p = await context.newPage();
+  p.on("pageerror", (e) => errors.push(`pageerror (hal voice): ${e.message}`));
+  await p.route("https://raw.githubusercontent.com/dividebysandwich/**", async (route) =>
+    route.fulfill({ status: 200, headers: cors, body: await voiceFile(route.request().url()) }));
+  await p.route("https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/*", async (route) =>
+    route.fulfill({ status: 200, headers: cors, body: await readFile(PIPER_BUILD + route.request().url().split("/").pop()) }));
+  await p.addInitScript(init);
+  await p.goto("http://localhost:4173/");
+  return p;
+}
+const halPage = await halVoicePage(() => {
+  localStorage.removeItem("hal9000.halVoiceConsent");
+  localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", speechCheck: "browser|hal|en-US" }));
+  window.__speech = [];
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  BaseAudioContext.prototype.decodeAudioData = async function (data, ...rest) {
+    const buffer = await decode.call(this, data, ...rest);
+    const pcm = buffer.getChannelData(0);
+    window.__speech.push({ seconds: buffer.duration, rms: Math.sqrt(pcm.reduce((a, v) => a + v * v, 0) / pcm.length) });
+    return buffer;
+  };
+});
+await halPage.click("#btn-settings");
+await halPage.click("#btn-test-voice");
+const halNotice = await halPage.waitForSelector("#hal-voice-notice[open]", { timeout: 5000 }).then(() => true, () => false);
+await halPage.click('#hal-voice-notice button[value="accept"]');
+const halSpoke = await halPage.waitForFunction(() => window.__speech.length > 0, null, { timeout: 90000 }).then(() => true, () => false);
+const halSpeech = await halPage.evaluate(() => window.__speech[0]);
+await halPage.click("#btn-test-voice"); // a second sample: no second notice, voice already loaded
+const halAgain = await halPage.waitForFunction(() => window.__speech.length > 1, null, { timeout: 30000 }).then(() => true, () => false);
+const consentStored = await halPage.evaluate(() => localStorage.getItem("hal9000.halVoiceConsent"));
+checks["HAL voice: private-use notice before the download"] = halNotice && consentStored === "1";
+checks["HAL voice: speaks in the browser"] = halSpoke && halSpeech?.seconds > 2 && halSpeech?.rms > 0.01;
+checks["HAL voice: second sample without asking again"] = halAgain;
+await halPage.close();
+
+const declinePage = await halVoicePage(() => {
+  localStorage.removeItem("hal9000.halVoiceConsent");
+  localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", speechCheck: "browser|hal|en-US" }));
+});
+await declinePage.click("#btn-settings");
+await declinePage.click("#btn-test-voice");
+await declinePage.waitForSelector("#hal-voice-notice[open]", { timeout: 5000 });
+await declinePage.click('#hal-voice-notice button[value="browser"]');
+await declinePage.waitForTimeout(300);
+const declined = await declinePage.evaluate(() => JSON.parse(localStorage.getItem("hal9000.settings") ?? "{}").ttsProvider);
+checks["HAL voice: declining switches to the browser voice"] = declined === "browser";
+await declinePage.close();
 console.log(JSON.stringify({ voiceTest: { firstLabel, laterLabel, vtInputs } }));
 
 checks["no page errors"] = errors.length === 0;

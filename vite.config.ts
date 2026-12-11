@@ -12,6 +12,8 @@ export default defineConfig({
       output: { entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },
     },
   },
+  // Module workers (HAL voice) keep their dynamic imports as separate chunks.
+  worker: { format: "es" },
   test: {
     globals: true,
     environment: "node",
