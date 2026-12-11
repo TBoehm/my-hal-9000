@@ -3,7 +3,15 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   // Relative base so the build works under https://<user>.github.io/<repo>/
   base: "./",
-  build: { target: "es2022", sourcemap: true },
+  build: {
+    target: "es2022",
+    sourcemap: true,
+    rollupOptions: {
+      input: { main: "index.html", sw: "src/sw.ts" },
+      // The service worker needs a stable name at the app root so its scope covers the app.
+      output: { entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },
+    },
+  },
   test: {
     globals: true,
     environment: "node",

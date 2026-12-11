@@ -8,6 +8,7 @@ import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
 import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
 import { WebSpeechRecognizer } from "./infrastructure/stt/webSpeechRecognizer";
@@ -23,6 +24,8 @@ import { SettingsDialog } from "./ui/settingsDialog";
 import { TranscriptView } from "./ui/transcriptView";
 
 const $ = <T extends HTMLElement>(sel: string) => requireElement<T>(sel);
+
+registerServiceWorker();
 
 // ---------- state & adapters ----------
 const store = new SettingsStore(localStorage, sessionStorage);
