@@ -1,13 +1,23 @@
 /** User configuration (pure data + validation). */
 export const LLM_PROVIDERS = ["anthropic", "openrouter"] as const;
 export const STT_PROVIDERS = ["browser", "openai", "groq"] as const;
-export const TTS_PROVIDERS = ["openai", "elevenlabs", "browser"] as const;
+export const TTS_PROVIDERS = ["openai", "elevenlabs", "piper", "browser"] as const;
+/** Piper voices that run in the browser; "auto" picks one for the conversation language. */
+export const PIPER_VOICES = [
+  "auto",
+  "de_DE-thorsten-medium",
+  "de_DE-thorsten-high",
+  "de_DE-karlsson-low",
+  "en_GB-alan-medium",
+  "en_US-ryan-high",
+] as const;
 export const EFFORTS = ["low", "medium", "high"] as const;
 export const LANGUAGES = ["en-US", "de-DE"] as const;
 
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 export type SttProvider = (typeof STT_PROVIDERS)[number];
 export type TtsProvider = (typeof TTS_PROVIDERS)[number];
+export type PiperVoice = (typeof PIPER_VOICES)[number];
 export type Effort = (typeof EFFORTS)[number];
 export type Language = (typeof LANGUAGES)[number];
 
@@ -48,6 +58,7 @@ export interface Settings {
   elevenLabsVoiceId: string;
   elevenLabsModel: string;
   browserVoice: string;
+  piperVoice: PiperVoice;
   halFilter: boolean;
   pitch: number;
   greeting: boolean;
@@ -95,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   elevenLabsVoiceId: "",
   elevenLabsModel: "eleven_flash_v2_5",
   browserVoice: "",
+  piperVoice: "auto",
   halFilter: true,
   pitch: 0.94,
   greeting: true,
@@ -200,6 +212,7 @@ export function normalizeSettings(input: unknown): Settings {
     elevenLabsVoiceId: str(raw, "elevenLabsVoiceId", d.elevenLabsVoiceId),
     elevenLabsModel: strOrDefault(raw, "elevenLabsModel", d.elevenLabsModel),
     browserVoice: str(raw, "browserVoice", d.browserVoice),
+    piperVoice: oneOf(raw, "piperVoice", PIPER_VOICES, d.piperVoice),
     halFilter: bool(raw, "halFilter", d.halFilter),
     pitch: num(raw, "pitch", d.pitch, 0.8, 1),
     greeting: bool(raw, "greeting", d.greeting),
@@ -209,6 +222,12 @@ export function normalizeSettings(input: unknown): Settings {
     lensReflection: num(raw, "lensReflection", d.lensReflection, 0, 0.5),
     persistKeys: bool(raw, "persistKeys", d.persistKeys),
   };
+}
+
+/** The Piper voice to use: the chosen one, or a calm male voice for the language. */
+export function piperVoiceFor(s: Settings): Exclude<PiperVoice, "auto"> {
+  if (s.piperVoice !== "auto") return s.piperVoice;
+  return s.language === "de-DE" ? "de_DE-thorsten-medium" : "en_GB-alan-medium";
 }
 
 /** Human readable list of what is still missing before HAL can run. */
