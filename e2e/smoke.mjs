@@ -158,6 +158,42 @@ const checks = {
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
+
+// Second run: the same voice loop through OpenRouter (OpenAI-compatible SSE).
+const orPage = await context.newPage();
+orPage.on("pageerror", (e) => errors.push(`pageerror (openrouter): ${e.message}`));
+const orCalls = [];
+await orPage.route("https://api.groq.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Open the pod bay doors." }) });
+});
+await orPage.route("https://api.openai.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav() });
+});
+await orPage.route("https://openrouter.ai/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  orCalls.push({ headers: route.request().headers(), body: JSON.parse(route.request().postData()) });
+  const chunk = (delta, finish = null) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}\n\n`;
+  const body = ": OPENROUTER PROCESSING\n\n" + chunk({ content: "I'm sorry, Dave. " }) + chunk({ content: "I'm afraid I can't do that." }) + chunk({}, "stop") + "data: [DONE]\n\n";
+  return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body });
+});
+await orPage.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({
+    llmProvider: "openrouter", openrouterKey: "sk-or-test", openaiKey: "sk-test", groqKey: "gsk-test",
+    sttProvider: "groq", ttsProvider: "openai", greeting: false, micSensitivity: 1, silenceMs: 400,
+  }));
+});
+await orPage.goto("http://localhost:4173/");
+await orPage.click("#eye");
+await orPage.waitForFunction(() => document.querySelectorAll("#transcript-list li").length >= 2, null, { timeout: 20000 });
+const orTranscript = await orPage.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
+const orReq = orCalls[0];
+checks["OpenRouter: answer shown"] = orTranscript[1] === "hal: I'm sorry, Dave. I'm afraid I can't do that.";
+checks["OpenRouter: bearer key + default model + streaming"] =
+  orReq?.headers.authorization === "Bearer sk-or-test" && orReq?.body.model === "anthropic/claude-sonnet-5.5" && orReq?.body.stream === true;
+checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === "system";
+checks["no page errors"] = errors.length === 0;
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {
   console.log(`${pass ? "✓" : "✗"} ${name}`);

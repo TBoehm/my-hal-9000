@@ -1,9 +1,11 @@
 /** User configuration (pure data + validation). */
+export const LLM_PROVIDERS = ["anthropic", "openrouter"] as const;
 export const STT_PROVIDERS = ["browser", "openai", "groq"] as const;
 export const TTS_PROVIDERS = ["openai", "elevenlabs", "browser"] as const;
 export const EFFORTS = ["low", "medium", "high"] as const;
 export const LANGUAGES = ["en-US", "de-DE"] as const;
 
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 export type SttProvider = (typeof STT_PROVIDERS)[number];
 export type TtsProvider = (typeof TTS_PROVIDERS)[number];
 export type Effort = (typeof EFFORTS)[number];
@@ -18,10 +20,14 @@ export interface McpServer {
 
 export interface Settings {
   // Brain
+  llmProvider: LlmProvider;
   anthropicKey: string;
   model: string;
   effort: Effort;
   fastMode: boolean;
+  openrouterKey: string;
+  /** OpenRouter model slug, e.g. "anthropic/claude-sonnet-5.5". */
+  openrouterModel: string;
   userName: string;
   language: Language;
   customInstructions: string;
@@ -61,11 +67,16 @@ export const DEFAULT_TTS_INSTRUCTIONS =
   "Pacing: slow, measured and deliberate, with small pauses between phrases. " +
   "Pronunciation: precise and crisp, every word clearly articulated.";
 
+export const DEFAULT_OPENROUTER_MODEL = "anthropic/claude-sonnet-5.5";
+
 export const DEFAULT_SETTINGS: Settings = {
+  llmProvider: "anthropic",
   anthropicKey: "",
   model: "claude-opus-5-5",
   effort: "low",
   fastMode: false,
+  openrouterKey: "",
+  openrouterModel: DEFAULT_OPENROUTER_MODEL,
   userName: "Dave",
   language: "en-US",
   customInstructions: "",
@@ -164,10 +175,13 @@ export function normalizeSettings(input: unknown): Settings {
   const raw = input as Raw;
   const d = DEFAULT_SETTINGS;
   return {
+    llmProvider: oneOf(raw, "llmProvider", LLM_PROVIDERS, d.llmProvider),
     anthropicKey: str(raw, "anthropicKey", d.anthropicKey),
     model: strOrDefault(raw, "model", d.model),
     effort: oneOf(raw, "effort", EFFORTS, d.effort),
     fastMode: bool(raw, "fastMode", d.fastMode),
+    openrouterKey: str(raw, "openrouterKey", d.openrouterKey),
+    openrouterModel: strOrDefault(raw, "openrouterModel", d.openrouterModel),
     userName: strOrDefault(raw, "userName", d.userName),
     language: oneOf(raw, "language", LANGUAGES, d.language),
     customInstructions: str(raw, "customInstructions", d.customInstructions),
@@ -200,7 +214,8 @@ export function normalizeSettings(input: unknown): Settings {
 /** Human readable list of what is still missing before HAL can run. */
 export function missingRequirements(s: Settings): string[] {
   const missing: string[] = [];
-  if (!s.anthropicKey) missing.push("Anthropic API key");
+  if (s.llmProvider === "anthropic" && !s.anthropicKey) missing.push("Anthropic API key");
+  if (s.llmProvider === "openrouter" && !s.openrouterKey) missing.push("OpenRouter API key");
   if (s.sttProvider === "openai" && !s.openaiKey) missing.push("OpenAI API key");
   if (s.sttProvider === "groq" && !s.groqKey) missing.push("Groq API key");
   if (s.ttsProvider === "openai" && !s.openaiKey && !missing.includes("OpenAI API key")) {
@@ -214,4 +229,4 @@ export function missingRequirements(s: Settings): string[] {
 }
 
 /** Keys that are secrets and may be kept out of persistent storage. */
-export const SECRET_KEYS = ["anthropicKey", "openaiKey", "groqKey", "elevenLabsKey"] as const;
+export const SECRET_KEYS = ["anthropicKey", "openrouterKey", "openaiKey", "groqKey", "elevenLabsKey"] as const;
