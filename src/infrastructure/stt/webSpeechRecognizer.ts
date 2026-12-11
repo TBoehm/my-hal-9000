@@ -80,6 +80,14 @@ export class WebSpeechRecognizer implements SpeechRecognizer {
         if (e.error === "not-allowed" || e.error === "service-not-allowed") {
           return done(null, new Error("Microphone access denied."));
         }
+        if (e.error === "network") {
+          return done(
+            null,
+            new Error(
+              "The browser's speech recognition service is unreachable (some browsers such as Brave block it). Use Chrome or Edge, or switch Ears to Whisper.",
+            ),
+          );
+        }
         done(null, new Error(`Speech recognition: ${e.error}`));
       };
       rec.onend = () => done((finalText || interim).trim() || null);

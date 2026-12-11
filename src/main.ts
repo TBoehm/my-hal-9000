@@ -7,6 +7,7 @@ import { HalController, type HalState } from "./application/halController";
 import { VoicePreview } from "./application/voicePreview";
 import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
 import { missingRequirements, type Settings } from "./domain/settings";
+import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
@@ -15,6 +16,7 @@ import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterMod
 import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
 import { onboarding, queryPermission, requestAccess } from "./infrastructure/mediaPermissions";
+import { detectCapabilities } from "./infrastructure/platform/capabilities";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
 import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
@@ -31,6 +33,7 @@ import { LevelMeter } from "./ui/levelMeter";
 import { MediaControls } from "./ui/mediaControls";
 import { PermissionDialog } from "./ui/permissionDialog";
 import { SettingsDialog } from "./ui/settingsDialog";
+import { SetupView } from "./ui/setupView";
 import { TranscriptView } from "./ui/transcriptView";
 
 const $ = <T extends HTMLElement>(sel: string) => requireElement<T>(sel);
@@ -127,8 +130,12 @@ new LensReflection(
 
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
-    saveSettings(next);
+    // The speech check result has no form field; keep it (it is tied to the speech setup anyway).
+    saveSettings({ ...next, speechCheck: (settingsBeforeVoiceTest ?? settings).speechCheck });
     applyAudioSettings();
+    if (controller.state === "off") {
+      statusEl.textContent = missingRequirements(settings).length > 0 ? "Configure me first: ⚙ below." : STATUS.off;
+    }
   },
   async onTestVoice(draft) {
     // Keep the saved settings aside while samples play; a new sample replaces the old one.
@@ -152,6 +159,9 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
     voicePreview.stop();
     restoreSettingsAfterVoiceTest();
   },
+  onClose() {
+    if (setup.isOpen) refreshSetup();
+  },
   openRouterModels: () => fetchOpenRouterModels(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
@@ -174,6 +184,75 @@ function restoreSettingsAfterVoiceTest(): void {
   settings = settingsBeforeVoiceTest;
   settingsBeforeVoiceTest = null;
   applyAudioSettings();
+}
+
+// ---------- system check ----------
+const setup = new SetupView($<HTMLDialogElement>("#setup"), {
+  onOpenSettings: () => dialog.open(settings),
+  onRunCheck: () => void runSpeechCheck(),
+});
+
+function openSetup(): void {
+  const caps = detectCapabilities();
+  setup.open(setupItems(settings, caps), browserAdvice(caps));
+}
+
+function refreshSetup(): void {
+  const caps = detectCapabilities();
+  setup.render(setupItems(settings, caps), browserAdvice(caps));
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** HAL speaks a sentence, then listens once: tests voice and ears with the real providers. */
+async function runSpeechCheck(): Promise<void> {
+  const items = setupItems(settings, detectCapabilities());
+  const ready = (id: string) => items.find((i) => i.id === id)?.status === "ready";
+  const checked = settings;
+  let voiceOk = false;
+  let earsOk = false;
+  setup.busy(true);
+  try {
+    await audio.unlock();
+    applyAudioSettings();
+    if (ready("voice")) {
+      setup.mark("voice", "testing", "HAL is speaking …");
+      try {
+        const speech = await synthesizer.prepare(speechCheckLine(settings), new AbortController().signal);
+        await speech.play(new AbortController().signal);
+        voiceOk = true;
+        setup.mark("voice", "passed", "HAL spoke. If you heard nothing, check the volume and output device.");
+      } catch (e) {
+        setup.mark("voice", "failed", errorText(e));
+      }
+    }
+    if (ready("ears")) {
+      setup.mark("ears", "testing", "Listening … say a short sentence.");
+      const timeout = AbortSignal.timeout(12_000);
+      try {
+        if (!(await confirmMediaAccess())) throw new Error("HAL needs the microphone to hear you.");
+        if (settings.sttProvider !== "browser") await audio.microphone();
+        const heard = await recognizer.listen(timeout, (text) =>
+          setup.mark("ears", "testing", text ? `“${text}”` : "Listening …"),
+        );
+        earsOk = Boolean(heard);
+        if (heard) setup.mark("ears", "passed", `Heard: “${heard}”`);
+        else setup.mark("ears", "failed", "Nothing heard. Check the microphone and speak a little louder.");
+      } catch (e) {
+        const failure = e instanceof DOMException ? classifyMediaError(e) : null;
+        setup.mark("ears", "failed", failure ? mediaErrorMessage("mic", failure) : errorText(e));
+      }
+    }
+  } finally {
+    setup.busy(false);
+  }
+  if (voiceOk && earsOk && settings.sttProvider === checked.sttProvider && settings.ttsProvider === checked.ttsProvider) {
+    saveSettings({ ...settings, speechCheck: speechSignature(checked) });
+    if (missingRequirements(settings).length === 0) {
+      setup.setDone(true);
+      statusEl.textContent = STATUS[controller.state];
+    }
+  }
 }
 
 function applyAudioSettings(): void {
@@ -215,7 +294,7 @@ async function confirmMediaAccess(): Promise<boolean> {
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
-    dialog.open(settings, `Still missing: ${missing.join(", ")}.`);
+    openSetup();
     return;
   }
   if (!(await confirmMediaAccess())) return;
@@ -331,7 +410,7 @@ $("#btn-transcript").addEventListener("click", (e) => {
   (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!panel.hidden));
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open) return;
+  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open || setup.isOpen) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   e.preventDefault();
   onEye();
@@ -341,3 +420,5 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => undefin
 if (missingRequirements(settings).length > 0) {
   statusEl.textContent = "Configure me first: ⚙ below.";
 }
+// Not set up yet (keys missing or speech never checked): run the system check right away.
+if (!setupComplete(settings)) openSetup();

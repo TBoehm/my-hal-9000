@@ -280,6 +280,43 @@
       </form>
     </dialog>
 
+    <dialog id="setup" class="settings setup" aria-labelledby="setup-title">
+      <form method="dialog">
+        <header>
+          <h2 id="setup-title">System check</h2>
+          <p class="hint">HAL needs a brain, ears and a voice. The speech check lets HAL speak a sentence and then listens to you.</p>
+        </header>
+        <ul class="checklist">
+          <li data-item="brain" data-status="missing">
+            <span class="checklist__icon" aria-hidden="true"></span>
+            <div>
+              <strong>Brain · language model</strong>
+              <p class="checklist__detail"></p>
+              <p class="note" data-openrouter-hint hidden>No API key yet? The quickest start is a free
+                <a href="https://openrouter.ai/" target="_blank" rel="noopener">OpenRouter account</a>: add a few dollars of credit,
+                create a key under <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">Keys</a>, then choose
+                “OpenRouter” as the provider in the settings. One key gives HAL Claude and hundreds of other models.</p>
+            </div>
+          </li>
+          <li data-item="voice" data-status="missing">
+            <span class="checklist__icon" aria-hidden="true"></span>
+            <div><strong>Voice · speech output</strong><p class="checklist__detail"></p></div>
+          </li>
+          <li data-item="ears" data-status="missing">
+            <span class="checklist__icon" aria-hidden="true"></span>
+            <div><strong>Ears · speech recognition</strong><p class="checklist__detail"></p></div>
+          </li>
+        </ul>
+        <p id="setup-browser" class="hint" hidden></p>
+        <p class="note">Works best in Google Chrome or Microsoft Edge on a desktop computer (Windows, macOS or Linux).</p>
+        <footer>
+          <button value="later" class="secondary" id="btn-setup-later">Later</button>
+          <button type="button" class="secondary" id="btn-setup-settings">Settings</button>
+          <button type="button" id="btn-setup-test" autofocus>Start speech check</button>
+        </footer>
+      </form>
+    </dialog>
+
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -16,6 +16,8 @@ export class SettingsDialog {
     private readonly dialog: HTMLDialogElement,
     private readonly hooks: {
       onSave(settings: Settings): void;
+      /** Called after the dialog closed (saved or cancelled). */
+      onClose?(): void;
       /** Plays a voice sample; a new call replaces the sample that is playing. */
       onTestVoice(settings: Settings): void;
       /** Stops the voice sample, e.g. when the dialog closes. */
@@ -40,6 +42,7 @@ export class SettingsDialog {
     dialog.addEventListener("close", () => {
       this.hooks.onStopVoiceTest();
       if (dialog.returnValue === "save") this.hooks.onSave(this.read());
+      this.hooks.onClose?.();
     });
   }
 

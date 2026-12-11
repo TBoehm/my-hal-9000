@@ -864,3 +864,72 @@ body[data-state="listening"] .status {
     animation: none !important;
   }
 }
+
+/* ---------- system check ---------- */
+.setup {
+  width: min(560px, 96vw);
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.checklist li {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
+  gap: 0.6rem;
+  align-items: start;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #26292d;
+  border-radius: 8px;
+}
+
+.checklist p {
+  margin: 0.2rem 0 0;
+}
+
+.checklist__detail {
+  color: #9aa0a6;
+  font-size: 0.9rem;
+}
+
+.checklist__icon {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #26292d;
+  color: #9aa0a6;
+}
+
+.checklist__icon::before { content: "·"; }
+[data-status="ready"] > .checklist__icon::before { content: "○"; }
+[data-status="passed"] > .checklist__icon { background: #12361f; color: #5fd38d; }
+[data-status="passed"] > .checklist__icon::before { content: "✓"; }
+[data-status="missing"] > .checklist__icon,
+[data-status="unsupported"] > .checklist__icon,
+[data-status="failed"] > .checklist__icon { background: #3a1410; color: #ff6b4f; }
+[data-status="missing"] > .checklist__icon::before { content: "!"; }
+[data-status="unsupported"] > .checklist__icon::before,
+[data-status="failed"] > .checklist__icon::before { content: "✕"; }
+[data-status="testing"] > .checklist__icon { background: #3a1d18; color: #ffb199; animation: check-pulse 1s ease-in-out infinite; }
+[data-status="testing"] > .checklist__icon::before { content: "●"; }
+[data-status="passed"] .checklist__detail { color: #b9e8c9; }
+[data-status="failed"] .checklist__detail,
+[data-status="unsupported"] .checklist__detail { color: #ffb199; }
+
+@keyframes check-pulse {
+  50% { opacity: 0.4; }
+}
+
+.settings button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
