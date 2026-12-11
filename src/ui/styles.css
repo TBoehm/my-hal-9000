@@ -553,6 +553,44 @@ body[data-state="listening"] .status {
   justify-self: start;
 }
 
+.voice-test {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.voice-test progress {
+  flex: 1;
+  max-width: 14rem;
+  height: 0.4rem;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #23262a;
+  overflow: hidden;
+  accent-color: #c4210f;
+}
+
+.voice-test progress::-webkit-progress-bar {
+  background: #23262a;
+}
+
+.voice-test progress::-webkit-progress-value {
+  background: #c4210f;
+  transition: width 0.1s linear;
+}
+
+.voice-test progress::-moz-progress-bar {
+  background: #c4210f;
+}
+
+.voice-test__time {
+  font-variant-numeric: tabular-nums;
+  color: #9aa0a6;
+  font-size: 0.9em;
+  min-width: 5.5rem;
+}
+
 .mcp-list {
   display: grid;
   gap: 0.5rem;
