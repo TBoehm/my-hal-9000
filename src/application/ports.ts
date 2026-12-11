@@ -29,6 +29,10 @@ export interface SpeechRecognizer {
 }
 
 export interface PreparedSpeech {
+  /** Playback length in seconds, if known. */
+  durationSeconds?: number;
+  /** True when durationSeconds is only a guess (e.g. browser voices). */
+  durationIsEstimate?: boolean;
   /** Plays the audio; resolves when finished or aborted. */
   play(signal: AbortSignal): Promise<void>;
 }

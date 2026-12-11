@@ -193,6 +193,36 @@ checks["OpenRouter: answer shown"] = orTranscript[1] === "hal: I'm sorry, Dave. 
 checks["OpenRouter: bearer key + default model + streaming"] =
   orReq?.headers.authorization === "Bearer sk-or-test" && orReq?.body.model === "anthropic/claude-sonnet-5.5" && orReq?.body.stream === true;
 checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === "system";
+// Third run: "Test voice" in the settings shows a countdown, and a second press cuts off the first sample.
+const vtPage = await context.newPage();
+vtPage.on("pageerror", (e) => errors.push(`pageerror (voice test): ${e.message}`));
+const vtInputs = [];
+await vtPage.route("https://api.openai.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  vtInputs.push(JSON.parse(route.request().postData()).voice);
+  return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav(3000) });
+});
+await vtPage.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", openaiKey: "sk-test", ttsProvider: "openai", halFilter: false }));
+});
+await vtPage.goto("http://localhost:4173/");
+await vtPage.click("#btn-settings");
+await vtPage.click("#btn-test-voice");
+await vtPage.waitForFunction(() => /left$/.test(document.querySelector("#voice-test-time")?.textContent ?? ""), null, { timeout: 5000 });
+const firstLabel = await vtPage.textContent("#voice-test-time");
+await vtPage.waitForTimeout(1200);
+const laterLabel = await vtPage.textContent("#voice-test-time");
+const voiceSelect = await vtPage.$('select[data-setting="openaiVoice"]');
+if (voiceSelect) await voiceSelect.selectOption({ index: 1 });
+await vtPage.click("#btn-test-voice");
+await vtPage.waitForFunction(() => document.querySelector("#voice-test-time")?.textContent === "0:03 left", null, { timeout: 5000 });
+await vtPage.waitForFunction(() => document.querySelector("#voice-test-time")?.textContent === "", null, { timeout: 6000 });
+const barHidden = await vtPage.$eval("#voice-test-progress", (el) => el.hidden);
+checks["Voice test: countdown shown"] = firstLabel === "0:03 left" && /^0:0[12] left$/.test(laterLabel ?? "");
+checks["Voice test: second press restarts with the new voice"] = vtInputs.length === 2 && (!voiceSelect || vtInputs[0] !== vtInputs[1]);
+checks["Voice test: progress hidden when done"] = barHidden;
+console.log(JSON.stringify({ voiceTest: { firstLabel, laterLabel, vtInputs } }));
+
 checks["no page errors"] = errors.length === 0;
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {

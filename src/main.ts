@@ -3,6 +3,7 @@
  * layer and the UI. No business logic lives here.
  */
 import { HalController, type HalState } from "./application/halController";
+import { VoicePreview } from "./application/voicePreview";
 import { missingRequirements, type Settings } from "./domain/settings";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
@@ -117,7 +118,8 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
     applyAudioSettings();
   },
   async onTestVoice(draft) {
-    const previous = settings;
+    // Keep the saved settings aside while samples play; a new sample replaces the old one.
+    settingsBeforeVoiceTest ??= settings;
     settings = draft;
     try {
       await audio.unlock();
@@ -126,18 +128,40 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
         draft.language === "de-DE"
           ? `Guten Abend, ${draft.userName}. Ich bin ein HAL 9000 Computer. Ich bin voll funktionsfähig.`
           : `Good evening, ${draft.userName}. I am a HAL 9000 computer. I am completely operational.`;
-      const speech = await synthesizer.prepare(line, new AbortController().signal);
-      await speech.play(new AbortController().signal);
+      const outcome = await voicePreview.play(line);
+      if (outcome === "finished") restoreSettingsAfterVoiceTest();
     } catch (e) {
+      restoreSettingsAfterVoiceTest();
       toast(e instanceof Error ? e.message : String(e));
-    } finally {
-      settings = previous;
-      applyAudioSettings();
     }
+  },
+  onStopVoiceTest() {
+    voicePreview.stop();
+    restoreSettingsAfterVoiceTest();
   },
   openRouterModels: () => fetchOpenRouterModels(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
+
+let settingsBeforeVoiceTest: Settings | null = null;
+const voicePreview = new VoicePreview(
+  synthesizer,
+  {
+    now: () => performance.now(),
+    every: (ms, cb) => {
+      const id = setInterval(cb, ms);
+      return () => clearInterval(id);
+    },
+  },
+  (status) => dialog.showVoicePreview(status),
+);
+
+function restoreSettingsAfterVoiceTest(): void {
+  if (!settingsBeforeVoiceTest || voicePreview.active) return;
+  settings = settingsBeforeVoiceTest;
+  settingsBeforeVoiceTest = null;
+  applyAudioSettings();
+}
 
 function applyAudioSettings(): void {
   audio.pitch = settings.pitch;
