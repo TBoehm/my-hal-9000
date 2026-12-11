@@ -3,6 +3,7 @@
  * layer and the UI. No business logic lives here.
  */
 import { HalController, type HalState } from "./application/halController";
+import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
 import { missingRequirements, type Settings } from "./domain/settings";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
@@ -11,6 +12,7 @@ import { OpenRouterLanguageModel } from "./infrastructure/openrouter/openRouterL
 import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterModels";
 import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { onboarding, queryPermission, requestAccess } from "./infrastructure/mediaPermissions";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
 import { RoutingRecognizer } from "./infrastructure/stt/routingRecognizer";
@@ -23,6 +25,9 @@ import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/t
 import { requireElement } from "./ui/dom";
 import { EyeView } from "./ui/eyeView";
 import { LensReflection } from "./ui/lensReflection";
+import { LevelMeter } from "./ui/levelMeter";
+import { MediaControls } from "./ui/mediaControls";
+import { PermissionDialog } from "./ui/permissionDialog";
 import { SettingsDialog } from "./ui/settingsDialog";
 import { TranscriptView } from "./ui/transcriptView";
 
@@ -56,6 +61,8 @@ const toastEl = $("#toast");
 const cueEl = $("#cue");
 const videoEl = $<HTMLVideoElement>("#camera");
 const transcript = new TranscriptView($<HTMLOListElement>("#transcript-list"));
+const media = new MediaControls({ mic: $("#btn-mic"), camera: $("#btn-camera"), live: $("#live") });
+const permissionDialog = new PermissionDialog($<HTMLDialogElement>("#permissions"));
 
 const STATUS: Record<HalState, string> = {
   off: "Touch the eye to activate HAL.",
@@ -104,6 +111,12 @@ const eye = new EyeView(document.documentElement, $("#eye"), () => ({
 }));
 eye.start();
 
+new LevelMeter($("#mic-meter"), () => ({
+  active: media.state("mic") === "on",
+  level: audio.micLevel(),
+  threshold: sensitivityToThreshold(settings.micSensitivity),
+})).start();
+
 new LensReflection(
   $<HTMLCanvasElement>(".eye__reflection"),
   () => (camera.running ? videoEl : null),
@@ -112,8 +125,7 @@ new LensReflection(
 
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
-    settings = next;
-    store.save(next);
+    saveSettings(next);
     applyAudioSettings();
   },
   async onTestVoice(draft) {
@@ -150,20 +162,50 @@ function applyAudioSettings(): void {
 applyAudioSettings();
 
 // ---------- actions ----------
+function saveSettings(next: Settings): void {
+  settings = next;
+  store.save(next);
+}
+
+/** Explains mic/camera access on the first start (or when blocked) before the browser asks. */
+async function confirmMediaAccess(): Promise<boolean> {
+  for (;;) {
+    const variant = permissionPrompt({ onboarded: onboarding.done(), mic: await queryPermission("microphone") });
+    if (variant === "none") return true;
+    const choice = await permissionDialog.ask(variant);
+    if (choice === "cancel") return false;
+    if (choice === "retry") continue;
+    onboarding.complete();
+    const withCamera = choice === "mic+camera";
+    saveSettings({ ...settings, cameraEnabled: withCamera });
+    try {
+      await requestAccess({ audio: true, video: withCamera });
+    } catch {
+      /* reported below when the device is opened */
+    }
+    return true;
+  }
+}
+
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
     dialog.open(settings, `Still missing: ${missing.join(", ")}.`);
     return;
   }
+  if (!(await confirmMediaAccess())) return;
+  media.set("mic", "starting");
   try {
     await audio.unlock();
     applyAudioSettings();
     await audio.microphone();
-  } catch {
-    toast("I cannot hear you without a microphone. Please allow access.");
+  } catch (e) {
+    const failure = classifyMediaError(e);
+    media.set("mic", failure === "blocked" ? "blocked" : "off");
+    toast(mediaErrorMessage("mic", failure));
     return;
   }
+  media.set("mic", "on");
   eye.boot();
   if (settings.cameraEnabled) void toggleCamera(true);
   await controller.start();
@@ -171,8 +213,9 @@ async function powerOn(): Promise<void> {
 
 function powerOff(): void {
   controller.stop();
-  camera.stop();
-  $("#btn-camera").setAttribute("aria-pressed", "false");
+  audio.releaseMicrophone();
+  media.set("mic", "off");
+  void toggleCamera(false);
 }
 
 function onEye(): void {
@@ -182,17 +225,15 @@ function onEye(): void {
 
 async function toggleCamera(force?: boolean): Promise<void> {
   const on = force ?? !camera.running;
-  const btn = $("#btn-camera");
   if (!on) {
     camera.stop();
-    btn.setAttribute("aria-pressed", "false");
+    if (media.state("camera") !== "blocked") media.set("camera", "off");
     return;
   }
   try {
-    cueEl.textContent = "Starting camera …";
+    media.set("camera", "starting");
     await camera.start(videoEl);
-    btn.setAttribute("aria-pressed", "true");
-    cueEl.textContent = "";
+    media.set("camera", "on");
     camera.analysis.catch((e: unknown) =>
       toast(
         `Expression and gesture recognition unavailable: ${
@@ -202,8 +243,9 @@ async function toggleCamera(force?: boolean): Promise<void> {
     );
   } catch (e) {
     camera.stop();
-    cueEl.textContent = "";
-    toast(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}`);
+    const failure = classifyMediaError(e);
+    media.set("camera", failure === "blocked" ? "blocked" : "off");
+    toast(mediaErrorMessage("camera", failure));
   }
 }
 
@@ -248,7 +290,7 @@ setInterval(() => {
 
 // ---------- wiring ----------
 $("#eye").addEventListener("click", onEye);
-$("#btn-power").addEventListener("click", () => (controller.state === "off" ? void powerOn() : powerOff()));
+$("#btn-mic").addEventListener("click", () => (controller.state === "off" ? void powerOn() : powerOff()));
 $("#btn-camera").addEventListener("click", () => void toggleCamera());
 $("#btn-settings").addEventListener("click", () => dialog.open(settings));
 $("#btn-reset").addEventListener("click", () => {

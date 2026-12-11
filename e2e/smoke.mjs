@@ -119,6 +119,15 @@ try {
   console.error(JSON.stringify({ debug, calls: { stt: calls.stt, claude: calls.claude.length, tts: calls.tts }, errors }, null, 2));
   throw e;
 }
+// Mic state is spelled out, the live badge and level meter show while recording.
+const live = await page.evaluate(() => ({
+  mic: document.querySelector("#btn-mic")?.dataset.device,
+  micLabel: document.querySelector("#btn-mic .label")?.textContent,
+  camLabel: document.querySelector("#btn-camera .label")?.textContent,
+  badge: !document.querySelector("#live")?.hidden && !document.querySelector('[data-live="mic"]')?.hidden,
+  meter: !document.querySelector("#mic-meter")?.hidden,
+  dialog: document.querySelector("#permissions")?.open,
+}));
 await page.click("#btn-transcript");
 await page.waitForTimeout(400);
 await page.screenshot({ path: process.env.SHOT_ON ?? "/tmp/hal-on.png" });
@@ -141,6 +150,16 @@ const layout = await page.evaluate(() => {
 });
 const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) < 2);
 
+// Switching off releases the mic and hides the live indicators.
+await page.click("#btn-transcript");
+await page.click("#btn-mic");
+await page.waitForTimeout(200);
+const afterOff = await page.evaluate(() => ({
+  mic: document.querySelector("#btn-mic")?.dataset.device,
+  badge: !document.querySelector("#live")?.hidden,
+  meter: !document.querySelector("#mic-meter")?.hidden,
+}));
+
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
@@ -155,6 +174,10 @@ const checks = {
   "installable manifest": pwa.manifest?.display === "standalone" && iconSizes.includes("192x192") && iconSizes.includes("512x512"),
   "service worker active": pwa.swActive,
   "reflection fills the lens": sameBox(layout.glass, layout.refl),
+  "granted mic: no permission prompt": live.dialog === false,
+  "mic shown as on while listening": live.mic === "on" && live.micLabel === "Mic on" && live.camLabel === "Camera off",
+  "live badge + level meter while recording": live.badge && live.meter,
+  "switching off clears mic, badge and meter": afterOff.mic === "off" && !afterOff.badge && !afterOff.meter,
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
@@ -194,6 +217,27 @@ checks["OpenRouter: bearer key + default model + streaming"] =
   orReq?.headers.authorization === "Bearer sk-or-test" && orReq?.body.model === "anthropic/claude-sonnet-5.5" && orReq?.body.stream === true;
 checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === "system";
 checks["no page errors"] = errors.length === 0;
+// First run without a granted mic: HAL explains access before the browser asks.
+const fresh = await browser.newContext({ deviceScaleFactor: 1 });
+const freshPage = await fresh.newPage();
+await freshPage.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({
+    anthropicKey: "sk-ant-test", openaiKey: "sk-test", groqKey: "gsk-test",
+    sttProvider: "groq", ttsProvider: "openai", greeting: false,
+  }));
+});
+await freshPage.goto("http://localhost:4173/");
+const micPermission = await freshPage.evaluate(async () => (await navigator.permissions.query({ name: "microphone" })).state);
+await freshPage.click("#eye");
+const promptShown = await freshPage.waitForFunction(() => document.querySelector("#permissions")?.open, null, { timeout: 3000 }).then(() => true, () => false);
+if (promptShown) await freshPage.screenshot({ path: process.env.SHOT_PROMPT ?? "/tmp/hal-permissions.png" });
+await freshPage.click('#permissions button[value="mic"]').catch(() => undefined);
+await fresh.grantPermissions(["microphone"]);
+const micOnAfterPrompt = await freshPage.waitForFunction(() => document.querySelector("#btn-mic")?.dataset.device === "on", null, { timeout: 5000 }).then(() => true, () => false);
+checks["first run: permission prompt explains access"] = micPermission !== "prompt" || promptShown;
+checks["first run: mic on after choosing \"Mic only\""] = !promptShown || micOnAfterPrompt;
+await fresh.close();
+
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {
   console.log(`${pass ? "✓" : "✗"} ${name}`);
