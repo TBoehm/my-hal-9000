@@ -112,6 +112,22 @@ body {
     inset 0 0 40px #000;
 }
 
+.eye__reflection {
+  /* faint curved mirror image of the room, like the reflections on HAL's glass */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 900ms ease;
+  mix-blend-mode: screen;
+  filter: grayscale(0.85) sepia(0.2) hue-rotate(170deg) contrast(1.15) brightness(1.05) blur(0.4px);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, #000 45%, rgba(0, 0, 0, 0.6) 62%, transparent 72%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, #000 45%, rgba(0, 0, 0, 0.6) 62%, transparent 72%);
+  pointer-events: none;
+}
+
 .eye__glow {
   position: absolute;
   inset: -8%;

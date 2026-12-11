@@ -16,5 +16,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Let tests import the stylesheet as text (`?raw`) to check the eye layers are styled.
+    css: { include: [/styles\.css/] },
   },
 });

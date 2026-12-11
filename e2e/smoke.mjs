@@ -132,6 +132,15 @@ const pwa = await page.evaluate(async () => {
 });
 const iconSizes = (pwa.manifest?.icons ?? []).map((i) => i.sizes);
 
+// Layout: the camera reflection covers the whole lens glass instead of showing as a small picture.
+const layout = await page.evaluate(() => {
+  const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+  const glass = box(".eye__glass");
+  const refl = box(".eye__reflection");
+  return { glass: glass && [glass.x, glass.y, glass.width, glass.height], refl: refl && [refl.x, refl.y, refl.width, refl.height] };
+});
+const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) < 2);
+
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
@@ -145,6 +154,7 @@ const checks = {
   "streaming": req?.body.stream === true,
   "installable manifest": pwa.manifest?.display === "standalone" && iconSizes.includes("192x192") && iconSizes.includes("512x512"),
   "service worker active": pwa.swActive,
+  "reflection fills the lens": sameBox(layout.glass, layout.refl),
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
