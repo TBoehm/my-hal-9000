@@ -203,7 +203,6 @@
             <select data-setting="ttsProvider">
               <option value="openai">OpenAI gpt-4o-mini-tts (steerable speaking style – recommended)</option>
               <option value="elevenlabs">ElevenLabs (your own voice from the voice library)</option>
-              <option value="piper">Piper on this device (free, private, natural German)</option>
               <option value="browser">Browser voice (free, offline)</option>
             </select>
           </label>
@@ -232,19 +231,6 @@
                 </select>
               </label>
             </div>
-          </div>
-          <div class="group" data-show="ttsProvider=piper">
-            <label>Piper voice
-              <select data-setting="piperVoice">
-                <option value="auto">Automatic (Thorsten for German, Alan for English)</option>
-                <option value="de_DE-thorsten-medium">German · Thorsten (≈ 60 MB, recommended)</option>
-                <option value="de_DE-thorsten-high">German · Thorsten high quality (≈ 110 MB)</option>
-                <option value="de_DE-karlsson-low">German · Karlsson (≈ 60 MB)</option>
-                <option value="en_GB-alan-medium">English · Alan, British (≈ 60 MB)</option>
-                <option value="en_US-ryan-high">English · Ryan, American (≈ 115 MB)</option>
-              </select>
-            </label>
-            <p class="note">Runs entirely in your browser: no API key, no costs. The voice downloads once on first use and then works offline.</p>
           </div>
           <div class="group" data-show="ttsProvider=browser">
             <label>Browser voice <select data-setting="browserVoice" id="browser-voices"></select></label>

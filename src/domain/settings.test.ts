@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, normalizeSettings, missingRequirements, piperVoiceFor, SECRET_KEYS } from "./settings";
+import { DEFAULT_SETTINGS, normalizeSettings, missingRequirements, SECRET_KEYS } from "./settings";
 
 describe("normalizeSettings", () => {
   it("returns defaults for garbage input", () => {
@@ -78,31 +78,6 @@ describe("normalizeSettings", () => {
       ],
     });
     expect(s.mcpServers.map((m) => m.name)).toEqual(["a", "a-2"]);
-  });
-});
-
-describe("Piper voice settings", () => {
-  it("offers Piper as a speech output provider that needs no API key", () => {
-    const s = normalizeSettings({ ttsProvider: "piper", anthropicKey: "k", sttProvider: "browser" });
-    expect(s.ttsProvider).toBe("piper");
-    expect(s.piperVoice).toBe("auto");
-    expect(missingRequirements(s)).toEqual([]);
-  });
-
-  it("keeps a known voice and rejects unknown ones", () => {
-    expect(normalizeSettings({ piperVoice: "de_DE-karlsson-low" }).piperVoice).toBe("de_DE-karlsson-low");
-    expect(normalizeSettings({ piperVoice: "en_US-nobody" }).piperVoice).toBe("auto");
-  });
-
-  it("picks a calm male voice for the conversation language automatically", () => {
-    expect(piperVoiceFor({ ...DEFAULT_SETTINGS, language: "de-DE" })).toBe("de_DE-thorsten-medium");
-    expect(piperVoiceFor({ ...DEFAULT_SETTINGS, language: "en-US" })).toBe("en_GB-alan-medium");
-  });
-
-  it("uses the chosen voice when one is set", () => {
-    expect(piperVoiceFor({ ...DEFAULT_SETTINGS, language: "en-US", piperVoice: "de_DE-thorsten-high" })).toBe(
-      "de_DE-thorsten-high",
-    );
   });
 });
 
