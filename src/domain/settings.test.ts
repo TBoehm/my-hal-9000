@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, normalizeSettings, missingRequirements } from "./settings";
+import { DEFAULT_SETTINGS, normalizeSettings, missingRequirements, SECRET_KEYS } from "./settings";
 
 describe("normalizeSettings", () => {
   it("returns defaults for garbage input", () => {
@@ -25,6 +25,25 @@ describe("normalizeSettings", () => {
     expect(s.silenceMs).toBe(300);
     expect(s.pitch).toBe(1);
     expect(s.lensReflection).toBe(0.5);
+  });
+
+  it("defaults to Anthropic as the LLM provider with a sensible OpenRouter model", () => {
+    expect(DEFAULT_SETTINGS.llmProvider).toBe("anthropic");
+    expect(DEFAULT_SETTINGS.openrouterModel).toBe("anthropic/claude-sonnet-5.5");
+  });
+
+  it("keeps OpenRouter settings and falls back for unknown providers", () => {
+    const s = normalizeSettings({ llmProvider: "openrouter", openrouterKey: " sk-or-x ", openrouterModel: " openai/gpt-6-luna " });
+    expect(s.llmProvider).toBe("openrouter");
+    expect(s.openrouterKey).toBe("sk-or-x");
+    expect(s.openrouterModel).toBe("openai/gpt-6-luna");
+    const bad = normalizeSettings({ llmProvider: "skynet", openrouterModel: "" });
+    expect(bad.llmProvider).toBe("anthropic");
+    expect(bad.openrouterModel).toBe(DEFAULT_SETTINGS.openrouterModel);
+  });
+
+  it("treats the OpenRouter key as a secret", () => {
+    expect(SECRET_KEYS).toContain("openrouterKey");
   });
 
   it("defaults to English", () => {
@@ -65,6 +84,12 @@ describe("normalizeSettings", () => {
 describe("missingRequirements", () => {
   it("requires an Anthropic key", () => {
     expect(missingRequirements(DEFAULT_SETTINGS)).toContain("Anthropic API key");
+  });
+
+  it("requires the OpenRouter key instead of the Anthropic key when OpenRouter is chosen", () => {
+    const s = { ...DEFAULT_SETTINGS, llmProvider: "openrouter" as const, sttProvider: "browser" as const, ttsProvider: "browser" as const };
+    expect(missingRequirements(s)).toEqual(["OpenRouter API key"]);
+    expect(missingRequirements({ ...s, openrouterKey: "k" })).toEqual([]);
   });
 
   it("requires provider keys only for the chosen providers", () => {

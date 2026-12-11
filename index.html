@@ -61,29 +61,7 @@
         </header>
 
         <fieldset>
-          <legend>Brain · Claude</legend>
-          <label>Anthropic API key
-            <input data-setting="anthropicKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
-          </label>
-          <p class="note">Get a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. Claude Pro/Max or ChatGPT subscriptions cannot be used in third-party web apps.</p>
-          <div class="row">
-            <label>Model
-              <input data-setting="model" list="models" />
-              <datalist id="models">
-                <option value="claude-opus-5-5">Claude Opus 5.5 – smartest, default</option>
-                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 – fast</option>
-                <option value="claude-haiku-5-5">Claude Haiku 5.5 – fastest, cheapest</option>
-              </datalist>
-            </label>
-            <label>Effort
-              <select data-setting="effort">
-                <option value="low">low (fast)</option>
-                <option value="medium">medium</option>
-                <option value="high">high (slow)</option>
-              </select>
-            </label>
-          </div>
-          <label class="check"><input data-setting="fastMode" type="checkbox" /> Fast mode (Opus 5.5 only, up to 2.5× faster output, double price)</label>
+          <legend>General</legend>
           <div class="row">
             <label>Your name <input data-setting="userName" /></label>
             <label>Speech language
@@ -96,6 +74,53 @@
           <label>Additional instructions for HAL
             <textarea data-setting="customInstructions" rows="2" placeholder="e.g. Be a little sarcastic and call me Commander."></textarea>
           </label>
+          <label class="check"><input data-setting="greeting" type="checkbox" /> Greeting when switched on</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Brain · language model</legend>
+          <label>Provider
+            <select data-setting="llmProvider">
+              <option value="anthropic">Anthropic Claude (direct, with MCP tools)</option>
+              <option value="openrouter">OpenRouter (hundreds of models, one key)</option>
+            </select>
+          </label>
+
+          <div class="group" data-show="llmProvider=anthropic">
+            <label>Anthropic API key
+              <input data-setting="anthropicKey" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            </label>
+            <p class="note">Get a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. Claude Pro/Max or ChatGPT subscriptions cannot be used in third-party web apps.</p>
+            <label>Model
+              <input data-setting="model" list="models" />
+              <datalist id="models">
+                <option value="claude-opus-5-5">Claude Opus 5.5 – smartest, default</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5 – fast</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5 – fastest, cheapest</option>
+              </datalist>
+            </label>
+            <label class="check"><input data-setting="fastMode" type="checkbox" /> Fast mode (Opus 5.5 only, up to 2.5× faster output, double price)</label>
+          </div>
+
+          <div class="group" data-show="llmProvider=openrouter">
+            <label>OpenRouter API key
+              <input data-setting="openrouterKey" type="password" autocomplete="off" placeholder="sk-or-…" />
+            </label>
+            <p class="note">Create a key at <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai</a> and add credits there. Usage is billed by OpenRouter.</p>
+            <label>Model
+              <input data-setting="openrouterModel" list="openrouter-models" placeholder="anthropic/claude-sonnet-5.5" />
+              <datalist id="openrouter-models"></datalist>
+            </label>
+            <p class="note" id="openrouter-models-status">Start typing to search all OpenRouter models. Default: anthropic/claude-sonnet-5.5. For snappy replies, pick a fast model (e.g. Claude Haiku, GPT Luna, Gemini Flash).</p>
+          </div>
+
+          <label>Effort (reasoning)
+            <select data-setting="effort">
+              <option value="low">low (fast)</option>
+              <option value="medium">medium</option>
+              <option value="high">high (slow)</option>
+            </select>
+          </label>
         </fieldset>
 
         <fieldset>
@@ -107,9 +132,8 @@
               <option value="openai">OpenAI (gpt-4o-mini-transcribe / Whisper)</option>
             </select>
           </label>
-          <label>OpenAI API key <input data-setting="openaiKey" type="password" autocomplete="off" placeholder="sk-…" /></label>
-          <label>Groq API key <input data-setting="groqKey" type="password" autocomplete="off" placeholder="gsk_…" /></label>
-          <div class="row">
+          <div class="group" data-show="sttProvider=openai">
+            <label>OpenAI API key <input data-setting="openaiKey" type="password" autocomplete="off" placeholder="sk-…" /></label>
             <label>OpenAI model
               <select data-setting="openaiSttModel">
                 <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option>
@@ -117,13 +141,20 @@
                 <option value="whisper-1">whisper-1</option>
               </select>
             </label>
-            <label>Pause that ends a sentence: <output data-for="silenceMs"></output> ms
-              <input data-setting="silenceMs" type="range" min="300" max="2000" step="50" />
-            </label>
           </div>
-          <label>Microphone sensitivity (Whisper)
-            <input data-setting="micSensitivity" type="range" min="0" max="1" step="0.05" />
-          </label>
+          <div class="group" data-show="sttProvider=groq">
+            <label>Groq API key <input data-setting="groqKey" type="password" autocomplete="off" placeholder="gsk_…" /></label>
+          </div>
+          <div class="group" data-show="sttProvider=openai,groq">
+            <div class="row">
+              <label>End of sentence after <output data-for="silenceMs"></output> ms
+                <input data-setting="silenceMs" type="range" min="300" max="2000" step="50" />
+              </label>
+              <label>Mic sensitivity <output data-for="micSensitivity"></output>
+                <input data-setting="micSensitivity" type="range" min="0" max="1" step="0.05" />
+              </label>
+            </div>
+          </div>
           <label class="check"><input data-setting="bargeIn" type="checkbox" /> Interrupt HAL by talking over it (experimental, headphones recommended)</label>
         </fieldset>
 
@@ -136,34 +167,39 @@
               <option value="browser">Browser voice (free, offline)</option>
             </select>
           </label>
-          <div class="row">
+          <div class="group" data-show="ttsProvider=openai">
+            <label>OpenAI API key <input data-setting="openaiKey" type="password" autocomplete="off" placeholder="sk-…" /></label>
+            <p class="note" data-show="sttProvider=openai">Same key as for speech recognition.</p>
             <label>OpenAI voice
               <select data-setting="openaiVoice">
                 <option>echo</option><option>cedar</option><option>onyx</option><option>ash</option>
                 <option>ballad</option><option>verse</option><option>sage</option><option>alloy</option>
               </select>
             </label>
-            <label>Browser voice <select data-setting="browserVoice" id="browser-voices"></select></label>
-          </div>
-          <label>Speaking style (OpenAI)
-            <textarea data-setting="ttsInstructions" rows="3"></textarea>
-          </label>
-          <label>ElevenLabs API key <input data-setting="elevenLabsKey" type="password" autocomplete="off" /></label>
-          <div class="row">
-            <label>ElevenLabs voice ID <input data-setting="elevenLabsVoiceId" /></label>
-            <label>ElevenLabs model
-              <select data-setting="elevenLabsModel">
-                <option value="eleven_flash_v2_5">Flash v2.5 (fastest)</option>
-                <option value="eleven_turbo_v2_5">Turbo v2.5</option>
-                <option value="eleven_multilingual_v2">Multilingual v2 (best quality)</option>
-              </select>
+            <label>Speaking style
+              <textarea data-setting="ttsInstructions" rows="3"></textarea>
             </label>
+          </div>
+          <div class="group" data-show="ttsProvider=elevenlabs">
+            <label>ElevenLabs API key <input data-setting="elevenLabsKey" type="password" autocomplete="off" /></label>
+            <div class="row">
+              <label>Voice ID <input data-setting="elevenLabsVoiceId" /></label>
+              <label>Model
+                <select data-setting="elevenLabsModel">
+                  <option value="eleven_flash_v2_5">Flash v2.5 (fastest)</option>
+                  <option value="eleven_turbo_v2_5">Turbo v2.5</option>
+                  <option value="eleven_multilingual_v2">Multilingual v2 (best quality)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="group" data-show="ttsProvider=browser">
+            <label>Browser voice <select data-setting="browserVoice" id="browser-voices"></select></label>
           </div>
           <label class="check"><input data-setting="halFilter" type="checkbox" /> HAL sound filter (room reverb, ship-computer EQ, pitch)</label>
           <label>Pitch: <output data-for="pitch"></output>
             <input data-setting="pitch" type="range" min="0.8" max="1" step="0.01" />
           </label>
-          <label class="check"><input data-setting="greeting" type="checkbox" /> Greeting when switched on</label>
           <button type="button" id="btn-test-voice" class="secondary">Test voice</button>
         </fieldset>
 
@@ -174,15 +210,18 @@
           <label>Camera reflection in the lens: <output data-for="lensReflection"></output>
             <input data-setting="lensReflection" type="range" min="0" max="0.5" step="0.02" />
           </label>
-          <label class="check"><input data-setting="sendSnapshots" type="checkbox" /> Send a camera picture to Claude with every question (HAL “sees” you)</label>
-          <p class="note">Facial expressions and gestures are recognised locally in the browser (MediaPipe). Without the last option, only short text descriptions such as “is smiling” are sent to Claude.</p>
+          <label class="check"><input data-setting="sendSnapshots" type="checkbox" /> Send a camera picture to the model with every question (HAL “sees” you)</label>
+          <p class="note">Facial expressions and gestures are recognised locally in the browser (MediaPipe). Without the last option, only short text descriptions such as “is smiling” are sent to the model. Pictures need a model that accepts images.</p>
         </fieldset>
 
         <fieldset>
           <legend>Tools · MCP servers</legend>
-          <p class="note">Remote MCP servers (HTTPS, publicly reachable) are connected through the Claude API’s MCP connector – Anthropic connects to them server-side, so local servers (localhost) do not work.</p>
-          <div id="mcp-list" class="mcp-list"></div>
-          <button type="button" id="btn-add-mcp" class="secondary">+ Add MCP server</button>
+          <div class="group" data-show="llmProvider=anthropic">
+            <p class="note">Remote MCP servers (HTTPS, publicly reachable) are connected through the Claude API’s MCP connector – Anthropic connects to them server-side, so local servers (localhost) do not work.</p>
+            <div id="mcp-list" class="mcp-list"></div>
+            <button type="button" id="btn-add-mcp" class="secondary">+ Add MCP server</button>
+          </div>
+          <p class="note" data-show="llmProvider=openrouter">MCP tools are only available with the Anthropic provider. OpenRouter has no MCP connector, so your servers stay saved but are not used while OpenRouter is selected.</p>
         </fieldset>
 
         <fieldset>

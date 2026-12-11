@@ -1,5 +1,6 @@
 import { requireElement } from "./dom";
 import { normalizeSettings, type McpServer, type Settings } from "../domain/settings";
+import { isVisible } from "./settingsLayout";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -7,6 +8,7 @@ type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 export class SettingsDialog {
   private readonly form: HTMLFormElement;
   private readonly mcpList: HTMLElement;
+  private openRouterModelsLoaded = false;
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -14,6 +16,8 @@ export class SettingsDialog {
       onSave(settings: Settings): void;
       onTestVoice(settings: Settings): void;
       browserVoices(language: string): { name: string; lang: string }[];
+      /** Lists the models available on OpenRouter. */
+      openRouterModels(): Promise<{ id: string; name: string }[]>;
     },
   ) {
     this.form = requireElement<HTMLFormElement>("form", dialog);
@@ -23,7 +27,11 @@ export class SettingsDialog {
       this.addMcpRow({ name: "", url: "", token: "", enabled: true }),
     );
     requireElement("#btn-test-voice", dialog).addEventListener("click", () => this.hooks.onTestVoice(this.read()));
-    this.form.addEventListener("input", (e) => this.syncOutputs(e.target));
+    this.form.addEventListener("input", (e) => {
+      this.syncOutputs(e.target);
+      this.mirror(e.target);
+      this.updateVisibility();
+    });
     dialog.addEventListener("close", () => {
       if (dialog.returnValue === "save") this.hooks.onSave(this.read());
     });
@@ -50,6 +58,42 @@ export class SettingsDialog {
     }
     this.mcpList.replaceChildren();
     settings.mcpServers.forEach((s) => this.addMcpRow(s));
+    this.updateVisibility();
+  }
+
+  /** Shows only the fields that belong to the selected providers. */
+  private updateVisibility(): void {
+    const values: Record<string, string> = {};
+    for (const select of this.form.querySelectorAll<HTMLSelectElement>("select[data-setting]")) {
+      values[select.dataset.setting ?? ""] = select.value;
+    }
+    for (const el of this.form.querySelectorAll<HTMLElement>("[data-show]")) {
+      el.hidden = !isVisible(el.dataset.show ?? "", values);
+    }
+    if (values.llmProvider === "openrouter") void this.loadOpenRouterModels();
+  }
+
+  /** Keeps fields bound to the same setting (e.g. a shared API key) in sync. */
+  private mirror(target: EventTarget | null): void {
+    if (!(target instanceof HTMLInputElement) || !target.dataset.setting || target.type === "checkbox") return;
+    for (const field of this.fields()) {
+      if (field !== target && field.dataset.setting === target.dataset.setting) field.value = target.value;
+    }
+  }
+
+  private async loadOpenRouterModels(): Promise<void> {
+    if (this.openRouterModelsLoaded) return;
+    this.openRouterModelsLoaded = true;
+    const list = requireElement<HTMLDataListElement>("#openrouter-models", this.form);
+    const status = requireElement("#openrouter-models-status", this.form);
+    try {
+      const models = await this.hooks.openRouterModels();
+      list.replaceChildren(...models.map((m) => new Option(m.name, m.id)));
+      status.textContent = `${models.length} models available – start typing to search. Default: anthropic/claude-sonnet-5.5.`;
+    } catch {
+      this.openRouterModelsLoaded = false;
+      status.textContent = "Could not load the model list. You can still type any OpenRouter model slug.";
+    }
   }
 
   private read(): Settings {

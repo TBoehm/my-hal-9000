@@ -7,6 +7,9 @@ import { missingRequirements, type Settings } from "./domain/settings";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
+import { OpenRouterLanguageModel } from "./infrastructure/openrouter/openRouterLanguageModel";
+import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterModels";
+import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
@@ -71,7 +74,10 @@ function toast(message: string): void {
 
 const controller = new HalController({
   recognizer,
-  languageModel: new ClaudeLanguageModel(getSettings),
+  languageModel: new RoutingLanguageModel(getSettings, {
+    anthropic: new ClaudeLanguageModel(getSettings),
+    openrouter: new OpenRouterLanguageModel(getSettings),
+  }),
   synthesizer,
   observer: { observe: () => camera.observe() },
   settings: getSettings,
@@ -129,6 +135,7 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
       applyAudioSettings();
     }
   },
+  openRouterModels: () => fetchOpenRouterModels(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
 

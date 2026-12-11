@@ -30,13 +30,17 @@ with the **camera** HAL reacts to your facial expressions and gestures.
   - expressions and gestures are sent along with each question as a short observation
     (“The user is smiling and giving a thumbs up.”), optionally with a small camera picture
 - 🧰 **MCP tools** via the Claude API's MCP connector (remote servers over HTTPS)
+- 🔀 **OpenRouter** as an alternative brain: one key, hundreds of models (GPT, Gemini, Claude, …)
 - ✋ **Interrupting**: tap the eye, press the space bar, show an open hand or (experimental) just talk
 - 🔐 Keys stay in your browser and are only sent directly to the respective provider
 
 ## Quick start (users)
 
 1. Open the page and tap ⚙ at the bottom.
-2. Enter your **Anthropic API key** ([Claude Console](https://platform.claude.com/settings/keys)).
+2. Under **Brain**, pick a provider and enter its key: **Anthropic**
+   ([Claude Console](https://platform.claude.com/settings/keys)) or **OpenRouter**
+   ([openrouter.ai](https://openrouter.ai/settings/keys)). The settings only show the fields of the
+   providers you selected.
 3. Choose speech recognition and voice (see recommendations), enter any keys they need, then
    **Test voice**.
 4. Tap the red eye and start talking.
@@ -78,6 +82,16 @@ The default is **Claude Opus 5.5** with effort *low*. For even faster replies, e
 (`fallbacks: "default"`) is enabled: if a safety classifier declines, another model takes over
 automatically. And if that doesn't help either, HAL says, in true style: *“I'm sorry, Dave. I'm
 afraid I can't do that.”*
+
+### OpenRouter
+
+Choose **OpenRouter** as the brain provider to use any model on [OpenRouter](https://openrouter.ai)
+with a single key and credit balance. The model field searches OpenRouter's live model list
+(`GET /api/v1/models`, no key needed); you can also type any model slug. The default is
+`anthropic/claude-sonnet-5.5`; for the snappiest voice replies pick a fast model. The *effort*
+setting is passed as OpenRouter's `reasoning.effort`, and reasoning tokens are excluded from the
+reply. MCP tools are only available with the Anthropic provider: OpenRouter only supports
+client-side function calling and has no MCP connector.
 
 ### Languages
 
@@ -135,6 +149,7 @@ src/
 │   └── speechQueue.ts           Parallel synthesis, ordered playback
 ├── infrastructure/  Adapters for browser APIs and providers
 │   ├── anthropic/   Claude via @anthropic-ai/sdk (streaming, MCP connector, fallbacks)
+│   ├── openrouter/  OpenRouter chat completions (SSE streaming) and model list
 │   ├── stt/         Web Speech API, Whisper (OpenAI/Groq) with local VAD
 │   ├── tts/         OpenAI, ElevenLabs, browser
 │   ├── audio/       AudioContext, HAL sound filter, level metering
