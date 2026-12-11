@@ -130,6 +130,7 @@
               <option value="browser">Browser (free, very fast – Chrome, Edge, Safari)</option>
               <option value="groq">Groq Whisper (very fast, cheap)</option>
               <option value="openai">OpenAI (gpt-4o-mini-transcribe / Whisper)</option>
+              <option value="openrouter">OpenRouter (many speech models, one key)</option>
             </select>
           </label>
           <div class="group" data-show="sttProvider=openai">
@@ -145,7 +146,15 @@
           <div class="group" data-show="sttProvider=groq">
             <label>Groq API key <input data-setting="groqKey" type="password" autocomplete="off" placeholder="gsk_…" /></label>
           </div>
-          <div class="group" data-show="sttProvider=openai,groq">
+          <div class="group" data-show="sttProvider=openrouter">
+            <label>OpenRouter API key <input data-setting="openrouterKey" type="password" autocomplete="off" placeholder="sk-or-…" /></label>
+            <label>Transcription model
+              <input data-setting="openrouterSttModel" list="openrouter-stt-models" placeholder="openai/gpt-4o-mini-transcribe" />
+              <datalist id="openrouter-stt-models"></datalist>
+            </label>
+            <p class="note" id="openrouter-stt-status">Default: openai/gpt-4o-mini-transcribe. Whisper Large v3 Turbo and Deepgram Nova 3 are fast alternatives.</p>
+          </div>
+          <div class="group" data-show="sttProvider=openai,groq,openrouter">
             <div class="row">
               <label>End of sentence after <output data-for="silenceMs"></output> ms
                 <input data-setting="silenceMs" type="range" min="300" max="2000" step="50" />
@@ -164,6 +173,7 @@
             <select data-setting="ttsProvider">
               <option value="openai">OpenAI gpt-4o-mini-tts (steerable speaking style – recommended)</option>
               <option value="elevenlabs">ElevenLabs (your own voice from the voice library)</option>
+              <option value="openrouter">OpenRouter (ElevenLabs, Gemini, MiniMax and more, one key)</option>
               <option value="browser">Browser voice (free, offline)</option>
             </select>
           </label>
@@ -192,6 +202,23 @@
                 </select>
               </label>
             </div>
+          </div>
+          <div class="group" data-show="ttsProvider=openrouter">
+            <label>OpenRouter API key <input data-setting="openrouterKey" type="password" autocomplete="off" placeholder="sk-or-…" /></label>
+            <div class="row">
+              <label>Voice model
+                <input data-setting="openrouterTtsModel" list="openrouter-tts-models" placeholder="elevenlabs/eleven-flash-v2.5" />
+                <datalist id="openrouter-tts-models"></datalist>
+              </label>
+              <label>Voice
+                <input data-setting="openrouterVoice" list="openrouter-voices" placeholder="daniel" />
+                <datalist id="openrouter-voices"></datalist>
+              </label>
+            </div>
+            <p class="note" id="openrouter-tts-status">Default: ElevenLabs Flash v2.5 with the voice “daniel” (fastest). Voices depend on the model.</p>
+            <label>Speaking style (only for models that accept instructions, e.g. Gemini TTS)
+              <textarea data-setting="ttsInstructions" rows="3"></textarea>
+            </label>
           </div>
           <div class="group" data-show="ttsProvider=browser">
             <label>Browser voice <select data-setting="browserVoice" id="browser-voices"></select></label>

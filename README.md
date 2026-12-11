@@ -93,6 +93,13 @@ setting is passed as OpenRouter's `reasoning.effort`, and reasoning tokens are e
 reply. MCP tools are only available with the Anthropic provider: OpenRouter only supports
 client-side function calling and has no MCP connector.
 
+OpenRouter can also be the **ears** and the **voice** with the same key:
+- *Speech recognition*: `POST /api/v1/audio/transcriptions` (base64 audio in JSON). Default
+  `openai/gpt-4o-mini-transcribe`; Whisper, Deepgram, ElevenLabs Scribe and more can be picked.
+- *Speech output*: `POST /api/v1/audio/speech`. Default ElevenLabs Flash v2.5 with the voice
+  “daniel”; Gemini, MiniMax, Voxtral and more can be picked, and the voice list follows the model.
+  The speaking style is sent only to models that accept instructions (e.g. Gemini TTS).
+
 ### Languages
 
 The interface is in English. HAL always answers in the language you speak. The *speech language*

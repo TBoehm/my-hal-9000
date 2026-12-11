@@ -42,6 +42,16 @@ describe("normalizeSettings", () => {
     expect(bad.openrouterModel).toBe(DEFAULT_SETTINGS.openrouterModel);
   });
 
+  it("offers OpenRouter for speech recognition and speech output", () => {
+    const s = normalizeSettings({ sttProvider: "openrouter", ttsProvider: "openrouter", openrouterVoice: " george " });
+    expect(s.sttProvider).toBe("openrouter");
+    expect(s.ttsProvider).toBe("openrouter");
+    expect(s.openrouterVoice).toBe("george");
+    expect(DEFAULT_SETTINGS.openrouterSttModel).toBe("openai/gpt-4o-mini-transcribe");
+    expect(DEFAULT_SETTINGS.openrouterTtsModel).toBe("elevenlabs/eleven-flash-v2.5");
+    expect(DEFAULT_SETTINGS.openrouterVoice).toBe("daniel");
+  });
+
   it("treats the OpenRouter key as a secret", () => {
     expect(SECRET_KEYS).toContain("openrouterKey");
   });
@@ -90,6 +100,12 @@ describe("missingRequirements", () => {
     const s = { ...DEFAULT_SETTINGS, llmProvider: "openrouter" as const, sttProvider: "browser" as const, ttsProvider: "browser" as const };
     expect(missingRequirements(s)).toEqual(["OpenRouter API key"]);
     expect(missingRequirements({ ...s, openrouterKey: "k" })).toEqual([]);
+  });
+
+  it("asks for the OpenRouter key once when several parts use OpenRouter", () => {
+    const s = { ...DEFAULT_SETTINGS, anthropicKey: "k", sttProvider: "openrouter" as const, ttsProvider: "openrouter" as const };
+    expect(missingRequirements(s)).toEqual(["OpenRouter API key"]);
+    expect(missingRequirements({ ...s, openrouterKey: "or" })).toEqual([]);
   });
 
   it("requires provider keys only for the chosen providers", () => {

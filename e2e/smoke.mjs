@@ -1,6 +1,7 @@
 /**
  * End-to-end smoke test in a real (headless) Chromium.
- * Fake microphone + mocked provider APIs: Groq (STT) → Claude (SSE) → OpenAI (TTS).
+ * Fake microphone + mocked provider APIs: Groq (STT) → Claude (SSE) → OpenAI (TTS),
+ * then the same loop entirely through OpenRouter (STT → chat SSE → TTS).
  * Usage: npm run build && npm run e2e   (needs the `playwright` package/browser)
  */
 import { createServer } from "node:http";
@@ -159,29 +160,36 @@ const checks = {
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
 
-// Second run: the same voice loop through OpenRouter (OpenAI-compatible SSE).
+// Second run: the whole voice loop through OpenRouter (transcription, chat SSE, speech).
 const orPage = await context.newPage();
 orPage.on("pageerror", (e) => errors.push(`pageerror (openrouter): ${e.message}`));
 const orCalls = [];
-await orPage.route("https://api.groq.com/**", (route) => {
-  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-  return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Open the pod bay doors." }) });
-});
-await orPage.route("https://api.openai.com/**", (route) => {
-  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-  return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav() });
-});
+const orAudio = { stt: [], tts: [] };
 await orPage.route("https://openrouter.ai/**", (route) => {
-  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-  orCalls.push({ headers: route.request().headers(), body: JSON.parse(route.request().postData()) });
+  const req = route.request();
+  if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  const path = new URL(req.url()).pathname;
+  if (path === "/api/v1/audio/speech/models") {
+    const speech = { type: "speech", supported_parameters: { voice: { type: "enum", values: ["daniel"] }, response_format: { type: "enum", values: ["mp3", "pcm"] } } };
+    return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ data: [{ id: "elevenlabs/eleven-flash-v2.5", name: "Flash", output_modalities: [speech] }] }) });
+  }
+  if (path === "/api/v1/audio/transcriptions") {
+    orAudio.stt.push(JSON.parse(req.postData()));
+    return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ text: "Open the pod bay doors." }) });
+  }
+  if (path === "/api/v1/audio/speech") {
+    orAudio.tts.push(JSON.parse(req.postData()));
+    return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav() });
+  }
+  orCalls.push({ headers: req.headers(), body: JSON.parse(req.postData()) });
   const chunk = (delta, finish = null) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}\n\n`;
   const body = ": OPENROUTER PROCESSING\n\n" + chunk({ content: "I'm sorry, Dave. " }) + chunk({ content: "I'm afraid I can't do that." }) + chunk({}, "stop") + "data: [DONE]\n\n";
   return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body });
 });
 await orPage.addInitScript(() => {
   localStorage.setItem("hal9000.settings", JSON.stringify({
-    llmProvider: "openrouter", openrouterKey: "sk-or-test", openaiKey: "sk-test", groqKey: "gsk-test",
-    sttProvider: "groq", ttsProvider: "openai", greeting: false, micSensitivity: 1, silenceMs: 400,
+    llmProvider: "openrouter", openrouterKey: "sk-or-test",
+    sttProvider: "openrouter", ttsProvider: "openrouter", greeting: false, micSensitivity: 1, silenceMs: 400,
   }));
 });
 await orPage.goto("http://localhost:4173/");
@@ -193,6 +201,11 @@ checks["OpenRouter: answer shown"] = orTranscript[1] === "hal: I'm sorry, Dave. 
 checks["OpenRouter: bearer key + default model + streaming"] =
   orReq?.headers.authorization === "Bearer sk-or-test" && orReq?.body.model === "anthropic/claude-sonnet-5.5" && orReq?.body.stream === true;
 checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === "system";
+checks["OpenRouter: speech recognised (base64 JSON)"] =
+  orAudio.stt[0]?.model === "openai/gpt-4o-mini-transcribe" && orAudio.stt[0]?.input_audio?.data?.length > 0 && orAudio.stt[0]?.language === "en";
+checks["OpenRouter: speech synthesized sentence by sentence"] =
+  JSON.stringify(orAudio.tts.map((t) => t.input)) === JSON.stringify(["I'm sorry, Dave.", "I'm afraid I can't do that."]) &&
+  orAudio.tts[0]?.voice === "daniel" && orAudio.tts[0]?.response_format === "mp3";
 checks["no page errors"] = errors.length === 0;
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {

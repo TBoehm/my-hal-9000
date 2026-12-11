@@ -3,12 +3,15 @@ import { normalizeSettings, type McpServer, type Settings } from "../domain/sett
 import { isVisible } from "./settingsLayout";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+type ModelOption = { id: string; name: string };
+type SpeechModelOption = ModelOption & { voices: string[] };
 
 /** Two-way binding between the settings <dialog> and a Settings object. */
 export class SettingsDialog {
   private readonly form: HTMLFormElement;
   private readonly mcpList: HTMLElement;
-  private openRouterModelsLoaded = false;
+  private readonly loaded = new Set<string>();
+  private speechModels: SpeechModelOption[] | null = null;
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -17,7 +20,11 @@ export class SettingsDialog {
       onTestVoice(settings: Settings): void;
       browserVoices(language: string): { name: string; lang: string }[];
       /** Lists the models available on OpenRouter. */
-      openRouterModels(): Promise<{ id: string; name: string }[]>;
+      openRouterModels(): Promise<ModelOption[]>;
+      /** Lists OpenRouter's speech-to-text models. */
+      openRouterTranscriptionModels(): Promise<ModelOption[]>;
+      /** Lists OpenRouter's text-to-speech models with their voices. */
+      openRouterSpeechModels(): Promise<SpeechModelOption[]>;
     },
   ) {
     this.form = requireElement<HTMLFormElement>("form", dialog);
@@ -30,6 +37,7 @@ export class SettingsDialog {
     this.form.addEventListener("input", (e) => {
       this.syncOutputs(e.target);
       this.mirror(e.target);
+      if (e.target instanceof HTMLInputElement && e.target.dataset.setting === "openrouterTtsModel") this.fillVoices();
       this.updateVisibility();
     });
     dialog.addEventListener("close", () => {
@@ -70,30 +78,74 @@ export class SettingsDialog {
     for (const el of this.form.querySelectorAll<HTMLElement>("[data-show]")) {
       el.hidden = !isVisible(el.dataset.show ?? "", values);
     }
-    if (values.llmProvider === "openrouter") void this.loadOpenRouterModels();
+    if (values.llmProvider === "openrouter") {
+      void this.loadList("chat", this.hooks.openRouterModels, "#openrouter-models", "#openrouter-models-status", (n) =>
+        `${n} models available – start typing to search. Default: anthropic/claude-sonnet-5.5.`,
+      );
+    }
+    if (values.sttProvider === "openrouter") {
+      void this.loadList(
+        "stt",
+        this.hooks.openRouterTranscriptionModels,
+        "#openrouter-stt-models",
+        "#openrouter-stt-status",
+        (n) => `${n} transcription models available – start typing to search.`,
+      );
+    }
+    if (values.ttsProvider === "openrouter") void this.loadSpeechModels();
   }
 
   /** Keeps fields bound to the same setting (e.g. a shared API key) in sync. */
   private mirror(target: EventTarget | null): void {
-    if (!(target instanceof HTMLInputElement) || !target.dataset.setting || target.type === "checkbox") return;
+    const editable = target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
+    if (!editable || !target.dataset.setting) return;
     for (const field of this.fields()) {
       if (field !== target && field.dataset.setting === target.dataset.setting) field.value = target.value;
     }
   }
 
-  private async loadOpenRouterModels(): Promise<void> {
-    if (this.openRouterModelsLoaded) return;
-    this.openRouterModelsLoaded = true;
-    const list = requireElement<HTMLDataListElement>("#openrouter-models", this.form);
-    const status = requireElement("#openrouter-models-status", this.form);
+  /** Fills a <datalist> once from a model catalog; failures can be retried. */
+  private async loadList(
+    key: string,
+    load: () => Promise<ModelOption[]>,
+    listId: string,
+    statusId: string,
+    describe: (count: number) => string,
+  ): Promise<void> {
+    if (this.loaded.has(key)) return;
+    this.loaded.add(key);
+    const list = requireElement<HTMLDataListElement>(listId, this.form);
+    const status = requireElement(statusId, this.form);
     try {
-      const models = await this.hooks.openRouterModels();
+      const models = await load();
       list.replaceChildren(...models.map((m) => new Option(m.name, m.id)));
-      status.textContent = `${models.length} models available – start typing to search. Default: anthropic/claude-sonnet-5.5.`;
+      status.textContent = describe(models.length);
     } catch {
-      this.openRouterModelsLoaded = false;
+      this.loaded.delete(key);
       status.textContent = "Could not load the model list. You can still type any OpenRouter model slug.";
     }
+  }
+
+  private async loadSpeechModels(): Promise<void> {
+    if (!this.speechModels) {
+      await this.loadList(
+        "speech",
+        async () => (this.speechModels = await this.hooks.openRouterSpeechModels()),
+        "#openrouter-tts-models",
+        "#openrouter-tts-status",
+        (n) => `${n} voice models available – start typing to search.`,
+      );
+    }
+    this.fillVoices();
+  }
+
+  /** Offers the voices of the selected OpenRouter speech model. */
+  private fillVoices(): void {
+    const model = requireElement<HTMLInputElement>('[data-setting="openrouterTtsModel"]', this.form).value;
+    const voices = this.speechModels?.find((m) => m.id === model)?.voices ?? [];
+    requireElement<HTMLDataListElement>("#openrouter-voices", this.form).replaceChildren(
+      ...voices.map((v) => new Option(v, v)),
+    );
   }
 
   private read(): Settings {

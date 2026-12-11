@@ -1,7 +1,7 @@
 /** User configuration (pure data + validation). */
 export const LLM_PROVIDERS = ["anthropic", "openrouter"] as const;
-export const STT_PROVIDERS = ["browser", "openai", "groq"] as const;
-export const TTS_PROVIDERS = ["openai", "elevenlabs", "browser"] as const;
+export const STT_PROVIDERS = ["browser", "openai", "groq", "openrouter"] as const;
+export const TTS_PROVIDERS = ["openai", "elevenlabs", "openrouter", "browser"] as const;
 export const EFFORTS = ["low", "medium", "high"] as const;
 export const LANGUAGES = ["en-US", "de-DE"] as const;
 
@@ -37,6 +37,7 @@ export interface Settings {
   openaiKey: string;
   groqKey: string;
   openaiSttModel: string;
+  openrouterSttModel: string;
   silenceMs: number;
   micSensitivity: number;
   bargeIn: boolean;
@@ -47,6 +48,8 @@ export interface Settings {
   elevenLabsKey: string;
   elevenLabsVoiceId: string;
   elevenLabsModel: string;
+  openrouterTtsModel: string;
+  openrouterVoice: string;
   browserVoice: string;
   halFilter: boolean;
   pitch: number;
@@ -85,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openaiKey: "",
   groqKey: "",
   openaiSttModel: "gpt-4o-mini-transcribe",
+  openrouterSttModel: "openai/gpt-4o-mini-transcribe",
   silenceMs: 700,
   micSensitivity: 0.5,
   bargeIn: false,
@@ -94,6 +98,8 @@ export const DEFAULT_SETTINGS: Settings = {
   elevenLabsKey: "",
   elevenLabsVoiceId: "",
   elevenLabsModel: "eleven_flash_v2_5",
+  openrouterTtsModel: "elevenlabs/eleven-flash-v2.5",
+  openrouterVoice: "daniel",
   browserVoice: "",
   halFilter: true,
   pitch: 0.94,
@@ -190,6 +196,7 @@ export function normalizeSettings(input: unknown): Settings {
     openaiKey: str(raw, "openaiKey", d.openaiKey),
     groqKey: str(raw, "groqKey", d.groqKey),
     openaiSttModel: strOrDefault(raw, "openaiSttModel", d.openaiSttModel),
+    openrouterSttModel: strOrDefault(raw, "openrouterSttModel", d.openrouterSttModel),
     silenceMs: num(raw, "silenceMs", d.silenceMs, 300, 3000),
     micSensitivity: num(raw, "micSensitivity", d.micSensitivity, 0, 1),
     bargeIn: bool(raw, "bargeIn", d.bargeIn),
@@ -199,6 +206,8 @@ export function normalizeSettings(input: unknown): Settings {
     elevenLabsKey: str(raw, "elevenLabsKey", d.elevenLabsKey),
     elevenLabsVoiceId: str(raw, "elevenLabsVoiceId", d.elevenLabsVoiceId),
     elevenLabsModel: strOrDefault(raw, "elevenLabsModel", d.elevenLabsModel),
+    openrouterTtsModel: strOrDefault(raw, "openrouterTtsModel", d.openrouterTtsModel),
+    openrouterVoice: str(raw, "openrouterVoice", d.openrouterVoice),
     browserVoice: str(raw, "browserVoice", d.browserVoice),
     halFilter: bool(raw, "halFilter", d.halFilter),
     pitch: num(raw, "pitch", d.pitch, 0.8, 1),
@@ -215,7 +224,8 @@ export function normalizeSettings(input: unknown): Settings {
 export function missingRequirements(s: Settings): string[] {
   const missing: string[] = [];
   if (s.llmProvider === "anthropic" && !s.anthropicKey) missing.push("Anthropic API key");
-  if (s.llmProvider === "openrouter" && !s.openrouterKey) missing.push("OpenRouter API key");
+  const usesOpenRouter = [s.llmProvider, s.sttProvider, s.ttsProvider].includes("openrouter");
+  if (usesOpenRouter && !s.openrouterKey) missing.push("OpenRouter API key");
   if (s.sttProvider === "openai" && !s.openaiKey) missing.push("OpenAI API key");
   if (s.sttProvider === "groq" && !s.groqKey) missing.push("Groq API key");
   if (s.ttsProvider === "openai" && !s.openaiKey && !missing.includes("OpenAI API key")) {

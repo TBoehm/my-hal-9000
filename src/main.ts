@@ -8,7 +8,12 @@ import { AudioEngine } from "./infrastructure/audio/audioEngine";
 import { sensitivityToThreshold } from "./infrastructure/audio/levels";
 import { ClaudeLanguageModel } from "./infrastructure/anthropic/claudeLanguageModel";
 import { OpenRouterLanguageModel } from "./infrastructure/openrouter/openRouterLanguageModel";
-import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterModels";
+import { fetchOpenRouterModels, parseModelList } from "./infrastructure/openrouter/openRouterModels";
+import {
+  OPENROUTER_TRANSCRIPTION_MODELS_URL,
+  OpenRouterSpeechCatalog,
+  openRouterSpeechRequest,
+} from "./infrastructure/openrouter/openRouterSpeech";
 import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
@@ -42,10 +47,15 @@ const recognizer = new RoutingRecognizer(getSettings, {
   browser: new WebSpeechRecognizer(getSettings),
   openai: whisper,
   groq: whisper,
+  openrouter: whisper,
 });
+const speechCatalog = new OpenRouterSpeechCatalog();
 const synthesizer = new RoutingSynthesizer(getSettings, {
   openai: new HttpSynthesizer("OpenAI", audio, getSettings, openAiSpeechRequest),
   elevenlabs: new HttpSynthesizer("ElevenLabs", audio, getSettings, elevenLabsSpeechRequest),
+  openrouter: new HttpSynthesizer("OpenRouter", audio, getSettings, async (s, text) =>
+    openRouterSpeechRequest(s, text, await speechCatalog.optionsFor(s.openrouterTtsModel)),
+  ),
   browser: new BrowserSynthesizer(getSettings),
 });
 
@@ -136,6 +146,12 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
     }
   },
   openRouterModels: () => fetchOpenRouterModels(),
+  openRouterTranscriptionModels: async () => {
+    const response = await fetch(OPENROUTER_TRANSCRIPTION_MODELS_URL);
+    if (!response.ok) throw new Error(`OpenRouter: cannot load transcription models (${response.status}).`);
+    return parseModelList(await response.json());
+  },
+  openRouterSpeechModels: () => speechCatalog.list(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
 
