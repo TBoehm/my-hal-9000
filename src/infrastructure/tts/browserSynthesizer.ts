@@ -1,5 +1,8 @@
 import type { Settings } from "../../domain/settings";
 import type { PreparedSpeech, SpeechSynthesizer } from "../../application/ports";
+import { estimateSpeechSeconds } from "../../domain/speechDuration";
+
+const RATE = 0.88;
 
 /** Offline fallback using the operating system's voices (no key needed). */
 export class BrowserSynthesizer implements SpeechSynthesizer {
@@ -9,13 +12,15 @@ export class BrowserSynthesizer implements SpeechSynthesizer {
     if (!("speechSynthesis" in window)) throw new Error("This browser has no built-in speech synthesis.");
     const s = this.settings();
     return {
+      durationSeconds: estimateSpeechSeconds(text, RATE),
+      durationIsEstimate: true,
       play: (signal) =>
         new Promise<void>((resolve) => {
           if (signal.aborted) return resolve();
           const u = new SpeechSynthesisUtterance(text);
           u.lang = s.language;
           u.voice = pickVoice(s) ?? null;
-          u.rate = 0.88;
+          u.rate = RATE;
           u.pitch = s.halFilter ? 0.75 : 1;
           const finish = () => {
             signal.removeEventListener("abort", onAbort);

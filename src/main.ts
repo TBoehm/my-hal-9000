@@ -2,7 +2,10 @@
  * Composition root: wires infrastructure adapters into the application
  * layer and the UI. No business logic lives here.
  */
+import { eyeAction, eyeLabel } from "./application/eyeAction";
 import { HalController, type HalState } from "./application/halController";
+import { VoicePreview } from "./application/voicePreview";
+import { classifyMediaError, mediaErrorMessage, permissionPrompt } from "./domain/mediaAccess";
 import { missingRequirements, type Settings } from "./domain/settings";
 import { browserAdvice, setupComplete, setupItems, speechCheckLine, speechSignature } from "./domain/setupCheck";
 import { AudioEngine } from "./infrastructure/audio/audioEngine";
@@ -12,6 +15,7 @@ import { OpenRouterLanguageModel } from "./infrastructure/openrouter/openRouterL
 import { fetchOpenRouterModels } from "./infrastructure/openrouter/openRouterModels";
 import { RoutingLanguageModel } from "./infrastructure/routingLanguageModel";
 import { CameraObserver } from "./infrastructure/camera/cameraObserver";
+import { onboarding, queryPermission, requestAccess } from "./infrastructure/mediaPermissions";
 import { detectCapabilities } from "./infrastructure/platform/capabilities";
 import { registerServiceWorker } from "./infrastructure/pwa/registerServiceWorker";
 import { SettingsStore } from "./infrastructure/storage/settingsStore";
@@ -25,6 +29,9 @@ import { elevenLabsSpeechRequest, openAiSpeechRequest } from "./infrastructure/t
 import { requireElement } from "./ui/dom";
 import { EyeView } from "./ui/eyeView";
 import { LensReflection } from "./ui/lensReflection";
+import { LevelMeter } from "./ui/levelMeter";
+import { MediaControls } from "./ui/mediaControls";
+import { PermissionDialog } from "./ui/permissionDialog";
 import { SettingsDialog } from "./ui/settingsDialog";
 import { SetupView } from "./ui/setupView";
 import { TranscriptView } from "./ui/transcriptView";
@@ -59,10 +66,12 @@ const toastEl = $("#toast");
 const cueEl = $("#cue");
 const videoEl = $<HTMLVideoElement>("#camera");
 const transcript = new TranscriptView($<HTMLOListElement>("#transcript-list"));
+const media = new MediaControls({ mic: $("#btn-mic"), camera: $("#btn-camera"), live: $("#live") });
+const permissionDialog = new PermissionDialog($<HTMLDialogElement>("#permissions"));
 
 const STATUS: Record<HalState, string> = {
   off: "Touch the eye to activate HAL.",
-  listening: "Listening",
+  listening: "Listening · touch the eye to switch off",
   thinking: "Processing",
   speaking: "HAL is speaking · touch to interrupt",
 };
@@ -89,7 +98,7 @@ const controller = new HalController({
       document.body.dataset.state = state;
       statusEl.textContent = STATUS[state];
       if (state !== "listening") interimEl.textContent = "";
-      $("#eye").setAttribute("aria-label", state === "off" ? "Switch HAL on" : "Interrupt HAL");
+      $("#eye").setAttribute("aria-label", eyeLabel(state));
     },
     onInterim: (text) => (interimEl.textContent = text),
     onTranscript(role, text) {
@@ -107,6 +116,12 @@ const eye = new EyeView(document.documentElement, $("#eye"), () => ({
 }));
 eye.start();
 
+new LevelMeter($("#mic-meter"), () => ({
+  active: media.state("mic") === "on",
+  level: audio.micLevel(),
+  threshold: sensitivityToThreshold(settings.micSensitivity),
+})).start();
+
 new LensReflection(
   $<HTMLCanvasElement>(".eye__reflection"),
   () => (camera.running ? videoEl : null),
@@ -116,15 +131,15 @@ new LensReflection(
 const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   onSave(next) {
     // The speech check result has no form field; keep it (it is tied to the speech setup anyway).
-    settings = { ...next, speechCheck: settings.speechCheck };
-    store.save(settings);
+    saveSettings({ ...next, speechCheck: (settingsBeforeVoiceTest ?? settings).speechCheck });
     applyAudioSettings();
     if (controller.state === "off") {
       statusEl.textContent = missingRequirements(settings).length > 0 ? "Configure me first: ⚙ below." : STATUS.off;
     }
   },
   async onTestVoice(draft) {
-    const previous = settings;
+    // Keep the saved settings aside while samples play; a new sample replaces the old one.
+    settingsBeforeVoiceTest ??= settings;
     settings = draft;
     try {
       await audio.unlock();
@@ -133,14 +148,16 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
         draft.language === "de-DE"
           ? `Guten Abend, ${draft.userName}. Ich bin ein HAL 9000 Computer. Ich bin voll funktionsfähig.`
           : `Good evening, ${draft.userName}. I am a HAL 9000 computer. I am completely operational.`;
-      const speech = await synthesizer.prepare(line, new AbortController().signal);
-      await speech.play(new AbortController().signal);
+      const outcome = await voicePreview.play(line);
+      if (outcome === "finished") restoreSettingsAfterVoiceTest();
     } catch (e) {
+      restoreSettingsAfterVoiceTest();
       toast(e instanceof Error ? e.message : String(e));
-    } finally {
-      settings = previous;
-      applyAudioSettings();
     }
+  },
+  onStopVoiceTest() {
+    voicePreview.stop();
+    restoreSettingsAfterVoiceTest();
   },
   onClose() {
     if (setup.isOpen) refreshSetup();
@@ -148,6 +165,26 @@ const dialog = new SettingsDialog($<HTMLDialogElement>("#settings"), {
   openRouterModels: () => fetchOpenRouterModels(),
   browserVoices: (lang) => availableBrowserVoices(lang).map((v) => ({ name: v.name, lang: v.lang })),
 });
+
+let settingsBeforeVoiceTest: Settings | null = null;
+const voicePreview = new VoicePreview(
+  synthesizer,
+  {
+    now: () => performance.now(),
+    every: (ms, cb) => {
+      const id = setInterval(cb, ms);
+      return () => clearInterval(id);
+    },
+  },
+  (status) => dialog.showVoicePreview(status),
+);
+
+function restoreSettingsAfterVoiceTest(): void {
+  if (!settingsBeforeVoiceTest || voicePreview.active) return;
+  settings = settingsBeforeVoiceTest;
+  settingsBeforeVoiceTest = null;
+  applyAudioSettings();
+}
 
 // ---------- system check ----------
 const setup = new SetupView($<HTMLDialogElement>("#setup"), {
@@ -193,6 +230,7 @@ async function runSpeechCheck(): Promise<void> {
       setup.mark("ears", "testing", "Listening … say a short sentence.");
       const timeout = AbortSignal.timeout(12_000);
       try {
+        if (!(await confirmMediaAccess())) throw new Error("HAL needs the microphone to hear you.");
         if (settings.sttProvider !== "browser") await audio.microphone();
         const heard = await recognizer.listen(timeout, (text) =>
           setup.mark("ears", "testing", text ? `“${text}”` : "Listening …"),
@@ -201,16 +239,15 @@ async function runSpeechCheck(): Promise<void> {
         if (heard) setup.mark("ears", "passed", `Heard: “${heard}”`);
         else setup.mark("ears", "failed", "Nothing heard. Check the microphone and speak a little louder.");
       } catch (e) {
-        const denied = e instanceof DOMException && e.name === "NotAllowedError";
-        setup.mark("ears", "failed", denied ? "Microphone access was denied. Allow it in the address bar." : errorText(e));
+        const failure = e instanceof DOMException ? classifyMediaError(e) : null;
+        setup.mark("ears", "failed", failure ? mediaErrorMessage("mic", failure) : errorText(e));
       }
     }
   } finally {
     setup.busy(false);
   }
-  if (voiceOk && earsOk && settings === checked) {
-    settings = { ...settings, speechCheck: speechSignature(settings) };
-    store.save(settings);
+  if (voiceOk && earsOk && settings.sttProvider === checked.sttProvider && settings.ttsProvider === checked.ttsProvider) {
+    saveSettings({ ...settings, speechCheck: speechSignature(checked) });
     if (missingRequirements(settings).length === 0) {
       setup.setDone(true);
       statusEl.textContent = STATUS[controller.state];
@@ -229,20 +266,50 @@ function applyAudioSettings(): void {
 applyAudioSettings();
 
 // ---------- actions ----------
+function saveSettings(next: Settings): void {
+  settings = next;
+  store.save(next);
+}
+
+/** Explains mic/camera access on the first start (or when blocked) before the browser asks. */
+async function confirmMediaAccess(): Promise<boolean> {
+  for (;;) {
+    const variant = permissionPrompt({ onboarded: onboarding.done(), mic: await queryPermission("microphone") });
+    if (variant === "none") return true;
+    const choice = await permissionDialog.ask(variant);
+    if (choice === "cancel") return false;
+    if (choice === "retry") continue;
+    onboarding.complete();
+    const withCamera = choice === "mic+camera";
+    saveSettings({ ...settings, cameraEnabled: withCamera });
+    try {
+      await requestAccess({ audio: true, video: withCamera });
+    } catch {
+      /* reported below when the device is opened */
+    }
+    return true;
+  }
+}
+
 async function powerOn(): Promise<void> {
   const missing = missingRequirements(settings);
   if (missing.length > 0) {
     openSetup();
     return;
   }
+  if (!(await confirmMediaAccess())) return;
+  media.set("mic", "starting");
   try {
     await audio.unlock();
     applyAudioSettings();
     await audio.microphone();
-  } catch {
-    toast("I cannot hear you without a microphone. Please allow access.");
+  } catch (e) {
+    const failure = classifyMediaError(e);
+    media.set("mic", failure === "blocked" ? "blocked" : "off");
+    toast(mediaErrorMessage("mic", failure));
     return;
   }
+  media.set("mic", "on");
   eye.boot();
   if (settings.cameraEnabled) void toggleCamera(true);
   await controller.start();
@@ -250,28 +317,29 @@ async function powerOn(): Promise<void> {
 
 function powerOff(): void {
   controller.stop();
-  camera.stop();
-  $("#btn-camera").setAttribute("aria-pressed", "false");
+  audio.releaseMicrophone();
+  media.set("mic", "off");
+  void toggleCamera(false);
 }
 
 function onEye(): void {
-  if (controller.state === "off") void powerOn();
-  else if (controller.state === "thinking" || controller.state === "speaking") controller.interrupt();
+  const action = eyeAction(controller.state);
+  if (action === "power-on") void powerOn();
+  else if (action === "power-off") powerOff();
+  else controller.interrupt();
 }
 
 async function toggleCamera(force?: boolean): Promise<void> {
   const on = force ?? !camera.running;
-  const btn = $("#btn-camera");
   if (!on) {
     camera.stop();
-    btn.setAttribute("aria-pressed", "false");
+    if (media.state("camera") !== "blocked") media.set("camera", "off");
     return;
   }
   try {
-    cueEl.textContent = "Starting camera …";
+    media.set("camera", "starting");
     await camera.start(videoEl);
-    btn.setAttribute("aria-pressed", "true");
-    cueEl.textContent = "";
+    media.set("camera", "on");
     camera.analysis.catch((e: unknown) =>
       toast(
         `Expression and gesture recognition unavailable: ${
@@ -281,8 +349,9 @@ async function toggleCamera(force?: boolean): Promise<void> {
     );
   } catch (e) {
     camera.stop();
-    cueEl.textContent = "";
-    toast(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}`);
+    const failure = classifyMediaError(e);
+    media.set("camera", failure === "blocked" ? "blocked" : "off");
+    toast(mediaErrorMessage("camera", failure));
   }
 }
 
@@ -327,7 +396,7 @@ setInterval(() => {
 
 // ---------- wiring ----------
 $("#eye").addEventListener("click", onEye);
-$("#btn-power").addEventListener("click", () => (controller.state === "off" ? void powerOn() : powerOff()));
+$("#btn-mic").addEventListener("click", () => (controller.state === "off" ? void powerOn() : powerOff()));
 $("#btn-camera").addEventListener("click", () => void toggleCamera());
 $("#btn-settings").addEventListener("click", () => dialog.open(settings));
 $("#btn-reset").addEventListener("click", () => {
@@ -341,7 +410,7 @@ $("#btn-transcript").addEventListener("click", (e) => {
   (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(!panel.hidden));
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open) return;
+  if (e.code !== "Space" || $<HTMLDialogElement>("#settings").open || setup.isOpen) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   e.preventDefault();
   onEye();

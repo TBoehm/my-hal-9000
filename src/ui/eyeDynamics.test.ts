@@ -1,4 +1,14 @@
-import { targetGlow, smoothGlow, gazeOffset, targetPupil, LensFocus } from "./eyeDynamics";
+import {
+  targetGlow,
+  smoothGlow,
+  gazeOffset,
+  targetPupil,
+  LensFocus,
+  EYE_REACTION,
+  decayFlash,
+  Spring,
+  targetExpression,
+} from "./eyeDynamics";
 
 describe("targetGlow", () => {
   it("is dim when off", () => {
@@ -36,6 +46,28 @@ describe("gazeOffset", () => {
     const far = gazeOffset({ x: 2, y: -1 }, 10);
     expect(Math.hypot(far.x, far.y)).toBeLessThanOrEqual(10.0001);
   });
+
+  it("amplifies small head movements so the lens visibly follows the user", () => {
+    // A face only a quarter of the frame off-centre already turns the lens almost fully.
+    expect(gazeOffset({ x: 0.75, y: 0.5 }, 10).x).toBeGreaterThanOrEqual(8);
+    expect(gazeOffset({ x: 0.5, y: 0.3 }, 10).y).toBeLessThanOrEqual(-6);
+  });
+});
+
+describe("EYE_REACTION", () => {
+  it("lets the lens travel a clearly visible distance", () => {
+    expect(EYE_REACTION.gazeRange).toBeGreaterThanOrEqual(0.12);
+  });
+});
+
+describe("decayFlash", () => {
+  it("fades a gesture flash out over roughly half a second", () => {
+    let flash = 1;
+    for (let i = 0; i < 10; i++) flash = decayFlash(flash, 16);
+    expect(flash).toBeGreaterThan(0.5); // still bright after ~160 ms
+    for (let i = 0; i < 40; i++) flash = decayFlash(flash, 16);
+    expect(flash).toBeLessThan(0.1); // gone after ~800 ms
+  });
 });
 
 describe("targetPupil", () => {
@@ -62,6 +94,13 @@ describe("targetPupil", () => {
     const neutral = targetPupil("listening", quiet, base, 0);
     expect(targetPupil("listening", quiet, { ...base, surprised: true }, 0)).toBeGreaterThan(neutral);
     expect(targetPupil("listening", quiet, { ...base, frowning: true }, 0)).toBeLessThan(neutral);
+  });
+
+  it("reacts strongly: surprise opens the pupil wide, a frown narrows it sharply", () => {
+    const base = { present: true, seen: true, smiling: false, frowning: false, surprised: false, gesture: null, gaze: { x: 0.5, y: 0.5 } };
+    const neutral = targetPupil("thinking", quiet, base, 0);
+    expect(targetPupil("thinking", quiet, { ...base, surprised: true }, 0) - neutral).toBeGreaterThanOrEqual(0.3);
+    expect(neutral - targetPupil("thinking", quiet, { ...base, frowning: true }, 0)).toBeGreaterThanOrEqual(0.2);
   });
 
   it("stays within 0.1..1", () => {
@@ -95,5 +134,60 @@ describe("LensFocus", () => {
     f.refocus(0.8);
     f.refocus(0.2);
     expect(f.value).toBeCloseTo(0.2);
+  });
+});
+
+describe("Spring", () => {
+  it("overshoots its target like a cartoon and then settles", () => {
+    const s = new Spring(0);
+    let max = 0;
+    for (let i = 0; i < 120; i++) {
+      s.step(1, 16);
+      max = Math.max(max, s.value);
+    }
+    expect(max).toBeGreaterThan(1.05);
+    expect(s.value).toBeCloseTo(1, 2);
+  });
+
+  it("wobbles after a kick and comes back to rest", () => {
+    const s = new Spring(0);
+    s.kick(5);
+    s.step(0, 16);
+    expect(s.value).not.toBe(0);
+    for (let i = 0; i < 200; i++) s.step(0, 16);
+    expect(s.value).toBeCloseTo(0, 2);
+  });
+
+  it("stays stable with long frames", () => {
+    const s = new Spring(0);
+    for (let i = 0; i < 20; i++) s.step(1, 100);
+    expect(s.value).toBeCloseTo(1, 1);
+  });
+});
+
+describe("targetExpression", () => {
+  const base = { present: true, seen: true, smiling: false, frowning: false, surprised: false, gesture: null, gaze: { x: 0.5, y: 0.5 } };
+
+  it("is relaxed for a neutral face", () => {
+    expect(targetExpression("listening", base)).toEqual({ stretch: 0, lift: 0 });
+  });
+
+  it("hops up and squashes happily when the user smiles", () => {
+    const e = targetExpression("listening", { ...base, smiling: true });
+    expect(e.lift).toBeLessThan(-0.1);
+    expect(e.stretch).toBeLessThan(0);
+  });
+
+  it("flattens into a sceptical slit at a frown", () => {
+    expect(targetExpression("listening", { ...base, frowning: true }).stretch).toBeLessThanOrEqual(-0.2);
+  });
+
+  it("stretches tall when the user is surprised", () => {
+    expect(targetExpression("listening", { ...base, surprised: true }).stretch).toBeGreaterThan(0.1);
+  });
+
+  it("is neutral when off or nobody is there", () => {
+    expect(targetExpression("off", base)).toEqual({ stretch: 0, lift: 0 });
+    expect(targetExpression("listening", null)).toEqual({ stretch: 0, lift: 0 });
   });
 });

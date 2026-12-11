@@ -1,6 +1,8 @@
 import { requireElement } from "./dom";
 import { normalizeSettings, type McpServer, type Settings } from "../domain/settings";
 import { isVisible } from "./settingsLayout";
+import type { PreviewStatus } from "../application/voicePreview";
+import { voicePreviewLabel } from "./voicePreviewLabel";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -16,7 +18,10 @@ export class SettingsDialog {
       onSave(settings: Settings): void;
       /** Called after the dialog closed (saved or cancelled). */
       onClose?(): void;
+      /** Plays a voice sample; a new call replaces the sample that is playing. */
       onTestVoice(settings: Settings): void;
+      /** Stops the voice sample, e.g. when the dialog closes. */
+      onStopVoiceTest(): void;
       browserVoices(language: string): { name: string; lang: string }[];
       /** Lists the models available on OpenRouter. */
       openRouterModels(): Promise<{ id: string; name: string }[]>;
@@ -35,6 +40,7 @@ export class SettingsDialog {
       this.updateVisibility();
     });
     dialog.addEventListener("close", () => {
+      this.hooks.onStopVoiceTest();
       if (dialog.returnValue === "save") this.hooks.onSave(this.read());
       this.hooks.onClose?.();
     });
@@ -45,6 +51,16 @@ export class SettingsDialog {
     requireElement("#settings-hint", this.dialog).textContent = hint;
     this.dialog.returnValue = "";
     this.dialog.showModal();
+  }
+
+  /** Shows the countdown of the voice sample next to the "Test voice" button. */
+  showVoicePreview(status: PreviewStatus): void {
+    const { text, progress } = voicePreviewLabel(status);
+    const bar = requireElement<HTMLProgressElement>("#voice-test-progress", this.dialog);
+    requireElement("#voice-test-time", this.dialog).textContent = text;
+    bar.hidden = status.phase === "idle";
+    if (progress === null) bar.removeAttribute("value");
+    else bar.value = progress;
   }
 
   private fields(): Field[] {

@@ -39,6 +39,11 @@ export class AudioEngine {
     return this.context.decodeAudioData(data);
   }
 
+  /** Playback speed applied by play() (the HAL pitch shift slows the voice down). */
+  get playbackRate(): number {
+    return this.halFilter ? this.pitch : 1;
+  }
+
   /** Plays a buffer through the HAL chain; resolves when done or aborted. */
   play(buffer: AudioBuffer, signal: AbortSignal): Promise<void> {
     const ctx = this.context;
@@ -46,7 +51,7 @@ export class AudioEngine {
       if (signal.aborted) return resolve();
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      src.playbackRate.value = this.halFilter ? this.pitch : 1;
+      src.playbackRate.value = this.playbackRate;
       src.connect(this.input);
       const finish = () => {
         signal.removeEventListener("abort", onAbort);
@@ -83,6 +88,14 @@ export class AudioEngine {
     this.micAnalyser.fftSize = 1024;
     ctx.createMediaStreamSource(this.micStream).connect(this.micAnalyser);
     return this.micStream;
+  }
+
+  /** Stops the microphone so the browser's recording indicator goes off too. */
+  releaseMicrophone(): void {
+    this.micStream?.getTracks().forEach((t) => t.stop());
+    this.micStream = null;
+    this.micAnalyser?.disconnect();
+    this.micAnalyser = null;
   }
 
   micLevel(): number {

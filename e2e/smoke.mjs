@@ -73,7 +73,7 @@ await writeFile(fakeVoice, utteranceWav());
 const browser = await chromium.launch({
   args: [`--use-file-for-fake-audio-capture=${fakeVoice}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
 });
-const context = await browser.newContext({ permissions: ["microphone"], deviceScaleFactor: 1 });
+const context = await browser.newContext({ permissions: ["microphone", "camera"], deviceScaleFactor: 1 });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -139,6 +139,15 @@ try {
   console.error(JSON.stringify({ debug, calls: { stt: calls.stt, claude: calls.claude.length, tts: calls.tts }, errors }, null, 2));
   throw e;
 }
+// Mic state is spelled out, the live badge and level meter show while recording.
+const live = await page.evaluate(() => ({
+  mic: document.querySelector("#btn-mic")?.dataset.device,
+  micLabel: document.querySelector("#btn-mic .label")?.textContent,
+  camLabel: document.querySelector("#btn-camera .label")?.textContent,
+  badge: !document.querySelector("#live")?.hidden && !document.querySelector('[data-live="mic"]')?.hidden,
+  meter: !document.querySelector("#mic-meter")?.hidden,
+  dialog: document.querySelector("#permissions")?.open,
+}));
 await page.click("#btn-transcript");
 await page.waitForTimeout(400);
 await page.screenshot({ path: process.env.SHOT_ON ?? "/tmp/hal-on.png" });
@@ -161,6 +170,24 @@ const layout = await page.evaluate(() => {
 });
 const sameBox = (a, b) => Boolean(a && b) && a.every((v, i) => Math.abs(v - b[i]) < 2);
 
+// Turn the camera on too, so switching off must stop both devices.
+// The face/gesture models are not needed here: hold their downloads so no network error is logged.
+await page.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com\/mediapipe/, () => new Promise(() => {}));
+await page.click("#btn-camera");
+const cameraWasOn = await page.waitForFunction(() => document.querySelector("#btn-camera")?.dataset.device === "on", null, { timeout: 5000 }).then(() => true, () => false);
+// Tapping the eye while HAL listens switches it off, releasing the mic and hiding the live indicators.
+await page.click("#btn-transcript");
+await page.waitForFunction(() => document.body.dataset.state === "listening", null, { timeout: 10000 });
+await page.click("#eye");
+await page.waitForTimeout(200);
+const afterOff = await page.evaluate(() => ({
+  mic: document.querySelector("#btn-mic")?.dataset.device,
+  camera: document.querySelector("#btn-camera")?.dataset.device,
+  state: document.body.dataset.state,
+  badge: !document.querySelector("#live")?.hidden,
+  meter: !document.querySelector("#mic-meter")?.hidden,
+}));
+
 const transcript = await page.$$eval("#transcript-list li", (lis) => lis.map((l) => `${l.dataset.role}: ${l.textContent}`));
 const req = calls.claude[0];
 const checks = {
@@ -181,6 +208,10 @@ const checks = {
   "installable manifest": pwa.manifest?.display === "standalone" && iconSizes.includes("192x192") && iconSizes.includes("512x512"),
   "service worker active": pwa.swActive,
   "reflection fills the lens": sameBox(layout.glass, layout.refl),
+  "granted mic: no permission prompt": live.dialog === false,
+  "mic shown as on while listening": live.mic === "on" && live.micLabel === "Mic on" && live.camLabel === "Camera off",
+  "live badge + level meter while recording": live.badge && live.meter,
+  "tapping the eye switches HAL off, stopping mic and camera": cameraWasOn && afterOff.state === "off" && afterOff.mic === "off" && afterOff.camera === "off" && !afterOff.badge && !afterOff.meter,
   "no page errors": errors.length === 0,
 };
 console.log(JSON.stringify({ transcript, sttCalls: calls.stt, tts: calls.tts, errors }, null, 2));
@@ -223,23 +254,75 @@ checks["OpenRouter: system prompt first"] = orReq?.body.messages?.[0]?.role === 
 checks["OpenRouter: no system check once set up"] = await orPage.$eval("#setup", (d) => !d.open);
 
 // Fresh install: no keys. The check opens and points to OpenRouter; so does trying to switch HAL on.
-const fresh = await (await browser.newContext({ deviceScaleFactor: 1 })).newPage();
-fresh.on("pageerror", (e) => errors.push(`pageerror (fresh): ${e.message}`));
-await fresh.goto("http://localhost:4173/");
-await fresh.waitForSelector("#setup[open]", { timeout: 5000 });
-const freshBrain = await fresh.evaluate(() => ({
+const newcomer = await (await browser.newContext({ deviceScaleFactor: 1 })).newPage();
+newcomer.on("pageerror", (e) => errors.push(`pageerror (newcomer): ${e.message}`));
+await newcomer.goto("http://localhost:4173/");
+await newcomer.waitForSelector("#setup[open]", { timeout: 5000 });
+const newcomerBrain = await newcomer.evaluate(() => ({
   status: document.querySelector('#setup [data-item="brain"]')?.dataset.status,
   hint: !document.querySelector("[data-openrouter-hint]")?.hidden,
   link: document.querySelector("[data-openrouter-hint] a")?.getAttribute("href"),
 }));
-await fresh.screenshot({ path: process.env.SHOT_FRESH ?? "/tmp/hal-fresh.png" });
-await fresh.click("#btn-setup-later");
-await fresh.click("#eye");
-const reopenedOnActivate = await fresh.waitForSelector("#setup[open]", { timeout: 3000 }).then(() => true, () => false);
+await newcomer.screenshot({ path: process.env.SHOT_FRESH ?? "/tmp/hal-newcomer.png" });
+await newcomer.click("#btn-setup-later");
+await newcomer.click("#eye");
+const reopenedOnActivate = await newcomer.waitForSelector("#setup[open]", { timeout: 3000 }).then(() => true, () => false);
 checks["fresh install: OpenRouter account suggested"] =
-  freshBrain.status === "missing" && freshBrain.hint && freshBrain.link === "https://openrouter.ai/";
+  newcomerBrain.status === "missing" && newcomerBrain.hint && newcomerBrain.link === "https://openrouter.ai/";
 checks["fresh install: activating HAL opens the check"] = reopenedOnActivate;
+
+// Third run: "Test voice" in the settings shows a countdown, and a second press cuts off the first sample.
+const vtPage = await context.newPage();
+vtPage.on("pageerror", (e) => errors.push(`pageerror (voice test): ${e.message}`));
+const vtInputs = [];
+await vtPage.route("https://api.openai.com/**", (route) => {
+  if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  vtInputs.push(JSON.parse(route.request().postData()).voice);
+  return route.fulfill({ status: 200, headers: cors, contentType: "audio/wav", body: silentWav(3000) });
+});
+await vtPage.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({ anthropicKey: "sk-ant-test", openaiKey: "sk-test", ttsProvider: "openai", halFilter: false, speechCheck: "browser|openai|en-US" }));
+});
+await vtPage.goto("http://localhost:4173/");
+await vtPage.click("#btn-settings");
+await vtPage.click("#btn-test-voice");
+await vtPage.waitForFunction(() => /left$/.test(document.querySelector("#voice-test-time")?.textContent ?? ""), null, { timeout: 5000 });
+const firstLabel = await vtPage.textContent("#voice-test-time");
+await vtPage.waitForTimeout(1200);
+const laterLabel = await vtPage.textContent("#voice-test-time");
+const voiceSelect = await vtPage.$('select[data-setting="openaiVoice"]');
+if (voiceSelect) await voiceSelect.selectOption({ index: 1 });
+await vtPage.click("#btn-test-voice");
+await vtPage.waitForFunction(() => document.querySelector("#voice-test-time")?.textContent === "0:03 left", null, { timeout: 5000 });
+await vtPage.waitForFunction(() => document.querySelector("#voice-test-time")?.textContent === "", null, { timeout: 6000 });
+const barHidden = await vtPage.$eval("#voice-test-progress", (el) => el.hidden);
+checks["Voice test: countdown shown"] = firstLabel === "0:03 left" && /^0:0[12] left$/.test(laterLabel ?? "");
+checks["Voice test: second press restarts with the new voice"] = vtInputs.length === 2 && (!voiceSelect || vtInputs[0] !== vtInputs[1]);
+checks["Voice test: progress hidden when done"] = barHidden;
+console.log(JSON.stringify({ voiceTest: { firstLabel, laterLabel, vtInputs } }));
+
 checks["no page errors"] = errors.length === 0;
+// First run without a granted mic: HAL explains access before the browser asks.
+const fresh = await browser.newContext({ deviceScaleFactor: 1 });
+const freshPage = await fresh.newPage();
+await freshPage.addInitScript(() => {
+  localStorage.setItem("hal9000.settings", JSON.stringify({
+    anthropicKey: "sk-ant-test", openaiKey: "sk-test", groqKey: "gsk-test",
+    sttProvider: "groq", ttsProvider: "openai", greeting: false, speechCheck: "groq|openai|en-US",
+  }));
+});
+await freshPage.goto("http://localhost:4173/");
+const micPermission = await freshPage.evaluate(async () => (await navigator.permissions.query({ name: "microphone" })).state);
+await freshPage.click("#eye");
+const promptShown = await freshPage.waitForFunction(() => document.querySelector("#permissions")?.open, null, { timeout: 3000 }).then(() => true, () => false);
+if (promptShown) await freshPage.screenshot({ path: process.env.SHOT_PROMPT ?? "/tmp/hal-permissions.png" });
+await freshPage.click('#permissions button[value="mic"]').catch(() => undefined);
+await fresh.grantPermissions(["microphone"]);
+const micOnAfterPrompt = await freshPage.waitForFunction(() => document.querySelector("#btn-mic")?.dataset.device === "on", null, { timeout: 5000 }).then(() => true, () => false);
+checks["first run: permission prompt explains access"] = micPermission !== "prompt" || promptShown;
+checks["first run: mic on after choosing \"Mic only\""] = !promptShown || micOnAfterPrompt;
+await fresh.close();
+
 let ok = true;
 for (const [name, pass] of Object.entries(checks)) {
   console.log(`${pass ? "✓" : "✗"} ${name}`);
